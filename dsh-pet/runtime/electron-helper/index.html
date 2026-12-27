@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' http: https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data:; media-src 'self' http: https: blob:; font-src 'self' http: https: data:"
+      content="default-src 'self' http: https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data:; media-src 'self' http: https: blob:; font-src 'self' http: https: data: dsh-pet-bridge:"
     />
     <title>dsh-pet デスクトップペット（デスクトップモード）</title>
     <style>
@@ -106,7 +106,7 @@
           'Meiryo',
           sans-serif
         );
-        font-weight: 500;
+        font-weight: 600;
         /* 字号：正文取 --dsh-pet-font-bubble（sprite.js 按本宠物尺寸算好注入）；--f0 是收起态的字号，
            --f 是当前生效值（展开态在 .is-expanded 里按 --f0 折算 60%），气泡内其余层级都从 --f 派生 */
         --f0: var(--dsh-pet-font-bubble, calc(var(--pet-size, 462px) * 0.0455));

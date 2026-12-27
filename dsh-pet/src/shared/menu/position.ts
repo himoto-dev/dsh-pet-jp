@@ -67,3 +67,57 @@ export function pickPanelPosition(input: PanelPositionInput): { left: number; to
   // 兜底：窗口太窄，任何落点都会压到——贴父面板右侧夹取，宁可贴边也不叠在一起。
   return { left: clampX(parent.right + PANEL_GAP), top: clampY(topAtItem) };
 }
+/** ルートメニュー（右クリック直後）の配置入力。 */
+export interface RootPanelPositionInput {
+  /** ルートパネルの実測サイズ。 */
+  panel: { w: number; h: number };
+  /** 右クリック位置（クランプ範囲と同じ座標系）。 */
+  cursor: { x: number; y: number };
+  /** 表示を許す矩形（ブラウザはビューポート、デスクトップはウィンドウ∩作業領域）。 */
+  clamp: { x: number; y: number; w: number; h: number };
+  /** パネルに設定済みの最大高さ（あれば）。 */
+  maxHeight?: number;
+}
+
+/** ルートメニューの配置結果。maxHeight は高さを詰めたときだけ返す。 */
+export interface RootPanelPosition {
+  left: number;
+  top: number;
+  maxHeight?: number;
+}
+
+/**
+ * ルートメニューをカーソルのそばに置く。
+ *
+ * 下に収まらなければ上へ反転し、どちらにも収まらなければ余裕のある側へ寄せて
+ * 高さだけを詰める（スクロール可能）。従来の「clamp の上端へ押し戻す」挙動だと、
+ * デスクトップ Helper の小窓ではメニューがペットから離れた画面端に飛んでいた。
+ *
+ * @param input - パネル寸法・カーソル位置・クランプ矩形・設定済み最大高さ。
+ * @returns 左上座標と、必要なら詰めた最大高さ。
+ */
+export function pickRootPanelPosition(input: RootPanelPositionInput): RootPanelPosition {
+  const { panel, cursor, clamp } = input;
+  const minLeft = clamp.x + PANEL_GAP;
+  const maxLeft = clamp.x + clamp.w - PANEL_GAP - panel.w;
+  const left = Math.max(minLeft, Math.min(cursor.x, Math.max(minLeft, maxLeft)));
+  const minTop = clamp.y + PANEL_GAP;
+  const maxBottom = clamp.y + clamp.h - PANEL_GAP;
+  const usable = Math.max(1, maxBottom - minTop);
+  const cap = Math.min(input.maxHeight ?? panel.h, usable);
+  const height = Math.min(panel.h, cap);
+  const cursorY = Math.max(minTop, Math.min(cursor.y, maxBottom));
+  const below = Math.max(0, maxBottom - cursorY);
+  const above = Math.max(0, cursorY - minTop);
+
+  if (height <= below) return { left, top: cursorY };
+  if (height <= above) return { left, top: cursorY - height };
+
+  // どちらにも現在の高さでは収まらない: 余裕のある側に寄せ、はみ出す分だけ高さを詰める。
+  const minUsable = Math.min(120, usable);
+  const chosen = Math.max(minUsable, Math.min(cap, Math.max(below, above)));
+  const actual = Math.min(panel.h, chosen);
+  let top = below >= above ? cursorY : cursorY - actual;
+  top = Math.max(minTop, Math.min(top, Math.max(minTop, maxBottom - actual)));
+  return { left, top, maxHeight: chosen };
+}

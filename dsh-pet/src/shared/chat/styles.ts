@@ -14,7 +14,7 @@ export const CHAT_INPUT_MIN_H = 38;
 export const CHAT_CSS = [
   '.dsh-pet-chat{position:fixed;z-index:2147483001;width:160px;max-width:80vw;',
   'background:rgba(255,255,255,.98);border:1px solid rgba(0,0,0,.12);border-radius:10px;',
-  'box-shadow:0 10px 32px rgba(0,0,0,.22);color:#2b2b2b;font-size:14px;line-height:1.5;font-weight:500;',
+  'box-shadow:0 10px 32px rgba(0,0,0,.22);color:#2b2b2b;font-size:14px;line-height:1.5;font-weight:600;',
   // ペットの吹き出しと同じ内蔵フォント（両端で @font-face を注入）。
   // 字体族走全局配置变量 --dsh-pet-font-family：弹窗挂在 body 下、继承不到宠物根容器，由两端注入在 documentElement。
   // 字号保持固定 14px：配置里的 font.size 只作用于气泡与悬浮提示。

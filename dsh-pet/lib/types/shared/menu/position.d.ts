@@ -49,3 +49,42 @@ export declare function pickPanelPosition(input: PanelPositionInput): {
     left: number;
     top: number;
 };
+/** ルートメニュー（右クリック直後）の配置入力。 */
+export interface RootPanelPositionInput {
+    /** ルートパネルの実測サイズ。 */
+    panel: {
+        w: number;
+        h: number;
+    };
+    /** 右クリック位置（クランプ範囲と同じ座標系）。 */
+    cursor: {
+        x: number;
+        y: number;
+    };
+    /** 表示を許す矩形（ブラウザはビューポート、デスクトップはウィンドウ∩作業領域）。 */
+    clamp: {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    };
+    /** パネルに設定済みの最大高さ（あれば）。 */
+    maxHeight?: number;
+}
+/** ルートメニューの配置結果。maxHeight は高さを詰めたときだけ返す。 */
+export interface RootPanelPosition {
+    left: number;
+    top: number;
+    maxHeight?: number;
+}
+/**
+ * ルートメニューをカーソルのそばに置く。
+ *
+ * 下に収まらなければ上へ反転し、どちらにも収まらなければ余裕のある側へ寄せて
+ * 高さだけを詰める（スクロール可能）。従来の「clamp の上端へ押し戻す」挙動だと、
+ * デスクトップ Helper の小窓ではメニューがペットから離れた画面端に飛んでいた。
+ *
+ * @param input - パネル寸法・カーソル位置・クランプ矩形・設定済み最大高さ。
+ * @returns 左上座標と、必要なら詰めた最大高さ。
+ */
+export declare function pickRootPanelPosition(input: RootPanelPositionInput): RootPanelPosition;

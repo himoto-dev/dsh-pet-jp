@@ -64654,7 +64654,7 @@ const settingsStyle = `@font-face{font-family:"DshPetGothic";src:url("${ROUTE_SE
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:500 14px/1.55 var(--dsw-font-family);-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:600 14px/1.55 var(--dsw-font-family);-webkit-font-smoothing:antialiased}
 a{color:var(--dsw-static-blue-500)}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--dsh-scrollbar-thumb);border-radius:99px;border:3px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background:var(--dsh-scrollbar-thumb-hover);background-clip:content-box}
 .shell{display:grid;grid-template-columns:var(--dsh-sidebar-width) minmax(0,1fr);width:100vw;height:100vh;overflow:hidden;background:var(--dsw-alias-bg-base)}

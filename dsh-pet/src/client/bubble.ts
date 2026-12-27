@@ -50,7 +50,7 @@ const bubbleCss = [
     'background:rgba(255,255,255,.92);' +
     '--f0:var(--dsh-pet-font-bubble,calc(var(--dsh-pet-size)*0.0455));--f:var(--f0);' +
     'color:#2b2b2b;font-family:var(--dsh-pet-font-family,"DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif);' +
-    'font-weight:500;font-size:var(--f);line-height:1.6;z-index:3;pointer-events:none;' +
+    'font-weight:600;font-size:var(--f);line-height:1.6;z-index:3;pointer-events:none;' +
     'box-shadow:0 calc(var(--f)*0.1978) calc(var(--f)*0.7692) rgba(0,0,0,.14),0 1px 3px rgba(0,0,0,.08);' +
     'backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease;' +
     'white-space:normal;overflow-wrap:break-word}',

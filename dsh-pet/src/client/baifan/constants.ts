@@ -104,7 +104,7 @@ export const CSS = [
   '.bf-score .plus{position:absolute;right:-6px;top:-10px;font-size:13px;font-weight:800;',
   'color:#e8825a;text-shadow:0 1px 0 #fff}',
   '.bf-toast{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);',
-  'padding:8px 16px;border-radius:999px;font:500 13px/1.5 "DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;',
+  'padding:8px 16px;border-radius:999px;font:600 13px/1.5 "DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;',
   'background:rgba(34,52,74,.88);color:#fff;opacity:0;transition:opacity .25s ease;pointer-events:none}',
   '.bf-toast.show{opacity:1}',
 ].join('');

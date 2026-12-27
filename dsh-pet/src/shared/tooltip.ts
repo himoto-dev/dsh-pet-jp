@@ -58,7 +58,7 @@ export const TOOLTIP_CSS = [
   'font-family:var(--dsh-pet-font-family,"DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif);',
   // 字号对齐 Windows 原生提示（9pt ≈ 12px）：462px 的宠物下 0.026 → 约 12px。
   // --dsh-pet-font-tip 由两端按该宠物尺寸算好注入（shared/fonts.ts 的 resolveFontPx），未注入时回退原表达式。
-  'font-weight:500;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;',
+  'font-weight:600;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;',
   // nowrap + 截断：宽度锁成一行才好和光标一起摆（换行会让宽度随位置跳变）
   'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
   // 不设 backdrop-filter：白底没必要，原生提示也没有毛玻璃

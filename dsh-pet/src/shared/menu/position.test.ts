@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { type PanelBox, pickPanelPosition } from './position.ts';
+import { type PanelBox, pickPanelPosition, pickRootPanelPosition } from './position.ts';
 
 /** 视口坐标里的夹取范围（窗口 ∩ 工作区）。 */
 const CLAMP = { x: 0, y: 0, w: 900, h: 520 };
@@ -127,5 +127,57 @@ describe('pickPanelPosition —— 级联面板不重叠', () => {
       clamp: CLAMP,
     });
     assert.deepEqual(p, { left: 324, top: 150 });
+  });
+});
+describe('pickRootPanelPosition —— カーソル付近に置き、収まらなければ高さを詰める', () => {
+  test('下に収まるならカーソル位置を左上にする', () => {
+    const pos = pickRootPanelPosition({
+      panel: { w: 180, h: 200 },
+      cursor: { x: 470, y: 400 },
+      clamp: { x: 0, y: 272, w: 924, h: 550 },
+    });
+    assert.deepEqual(pos, { left: 470, top: 400 });
+  });
+
+  test('下に収まらず上に収まるならカーソルの上へ反転する', () => {
+    const pos = pickRootPanelPosition({
+      panel: { w: 180, h: 300 },
+      cursor: { x: 470, y: 800 },
+      clamp: { x: 0, y: 0, w: 900, h: 900 },
+    });
+    assert.deepEqual(pos, { left: 470, top: 500 });
+  });
+
+  test('デスクトップ小窓でどちらにも収まらない: 上端へ飛ばさず下側に固定して高さを詰める', () => {
+    const clamp = { x: 0, y: 272, w: 924, h: 550 };
+    const pos = pickRootPanelPosition({
+      panel: { w: 180, h: 460 },
+      cursor: { x: 470, y: 470 },
+      clamp,
+      maxHeight: 460,
+    });
+    assert.equal(pos.left, 470, '横はカーソルのまま');
+    assert.equal(pos.top, 470, '下側の余地があるのでカーソルの真下から開く');
+    assert.equal(pos.maxHeight, 348, '下側の余白 348px に高さを合わせる');
+    assert.ok(pos.top + (pos.maxHeight ?? 0) <= clamp.y + clamp.h - 4);
+  });
+
+  test('上下とも余白が足りないときは広い側を選び、パネルを clamp 内に保つ', () => {
+    const clamp = { x: 0, y: 0, w: 900, h: 500 };
+    const pos = pickRootPanelPosition({
+      panel: { w: 180, h: 460 },
+      cursor: { x: 500, y: 300 },
+      clamp,
+      maxHeight: 460,
+    });
+    assert.ok(pos.top >= 4);
+    assert.ok(pos.top + (pos.maxHeight ?? 0) <= 496);
+    assert.ok((pos.maxHeight ?? 0) >= 296);
+  });
+
+  test('右端では左へクランプし、左端では 4px を保つ', () => {
+    const clamp = { x: 0, y: 0, w: 400, h: 500 };
+    assert.equal(pickRootPanelPosition({ panel: { w: 180, h: 100 }, cursor: { x: 390, y: 50 }, clamp }).left, 216);
+    assert.equal(pickRootPanelPosition({ panel: { w: 180, h: 100 }, cursor: { x: 0, y: 50 }, clamp }).left, 4);
   });
 });

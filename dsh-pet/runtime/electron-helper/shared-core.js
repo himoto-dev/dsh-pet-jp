@@ -1671,8 +1671,8 @@ function buildMemeBranch(source, thumbOf) {
 //#endregion
 //#region src/shared/menu/css.ts
 const MENU_CSS = [
-	".dsh-pet-menu{position:fixed;left:0;top:0;z-index:2147483000;color:#2b2b2b;font-size:13px;line-height:1.5;font-weight:500;",
-	"font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo','Microsoft YaHei UI','Segoe UI','PingFang SC',sans-serif;user-select:none;pointer-events:auto}",
+	".dsh-pet-menu{position:fixed;left:0;top:0;z-index:2147483000;color:#2b2b2b;font-size:13px;line-height:1.5;font-weight:600;",
+	"font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo','Microsoft YaHei UI','Segoe UI','PingFang SC',sans-serif);user-select:none;pointer-events:auto}",
 	".dsh-pet-menu,.dsh-pet-menu *{box-sizing:border-box}",
 	".dsh-pet-menu-column{position:absolute;min-width:150px;max-width:300px;padding:4px;",
 	"background:rgba(255,255,255,.98);border:1px solid rgba(0,0,0,.12);border-radius:8px;",
@@ -1741,6 +1741,38 @@ function pickPanelPosition(input) {
 	return {
 		left: clampX(parent.right + PANEL_GAP),
 		top: clampY(topAtItem)
+	};
+}
+function pickRootPanelPosition(input) {
+	const { panel, cursor, clamp } = input;
+	const minLeft = clamp.x + PANEL_GAP;
+	const maxLeft = clamp.x + clamp.w - PANEL_GAP - panel.w;
+	const left = Math.max(minLeft, Math.min(cursor.x, Math.max(minLeft, maxLeft)));
+	const minTop = clamp.y + PANEL_GAP;
+	const maxBottom = clamp.y + clamp.h - PANEL_GAP;
+	const usable = Math.max(1, maxBottom - minTop);
+	const cap = Math.min(input.maxHeight ?? panel.h, usable);
+	const height = Math.min(panel.h, cap);
+	const cursorY = Math.max(minTop, Math.min(cursor.y, maxBottom));
+	const below = Math.max(0, maxBottom - cursorY);
+	const above = Math.max(0, cursorY - minTop);
+	if (height <= below) return {
+		left,
+		top: cursorY
+	};
+	if (height <= above) return {
+		left,
+		top: cursorY - height
+	};
+	const minUsable = Math.min(120, usable);
+	const chosen = Math.max(minUsable, Math.min(cap, Math.max(below, above)));
+	const actual = Math.min(panel.h, chosen);
+	let top = below >= above ? cursorY : cursorY - actual;
+	top = Math.max(minTop, Math.min(top, Math.max(minTop, maxBottom - actual)));
+	return {
+		left,
+		top,
+		maxHeight: chosen
 	};
 }
 
@@ -1891,8 +1923,21 @@ function mountContextMenu(opts) {
 	rootPanel.style.top = "";
 	const rw = rootPanel.offsetWidth;
 	const rh = rootPanel.offsetHeight;
-	rootPanel.style.left = Math.max(c.x + 4, Math.min(x, c.x + c.w - rw - 4)) + "px";
-	rootPanel.style.top = Math.max(c.y + 4, Math.min(y, c.y + c.h - rh - 4)) + "px";
+	const rootPos = pickRootPanelPosition({
+		panel: {
+			w: rw,
+			h: rh
+		},
+		cursor: {
+			x,
+			y
+		},
+		clamp: c,
+		maxHeight: clamp ? Math.min(460, Math.max(120, c.h - 16)) : void 0
+	});
+	rootPanel.style.left = rootPos.left + "px";
+	rootPanel.style.top = rootPos.top + "px";
+	if (rootPos.maxHeight !== void 0) rootPanel.style.maxHeight = rootPos.maxHeight + "px";
 	root.addEventListener("mouseleave", () => {
 		if (leaveTimer !== null) window.clearTimeout(leaveTimer);
 		leaveTimer = window.setTimeout(() => {
@@ -2481,7 +2526,7 @@ const CHAT_INPUT_MIN_H = 38;
 const CHAT_CSS = [
 	".dsh-pet-chat{position:fixed;z-index:2147483001;width:160px;max-width:80vw;",
 	"background:rgba(255,255,255,.98);border:1px solid rgba(0,0,0,.12);border-radius:10px;",
-	"box-shadow:0 10px 32px rgba(0,0,0,.22);color:#2b2b2b;font-size:14px;line-height:1.5;font-weight:500;",
+	"box-shadow:0 10px 32px rgba(0,0,0,.22);color:#2b2b2b;font-size:14px;line-height:1.5;font-weight:600;",
 	"font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo',sans-serif);",
 	"box-sizing:border-box;user-select:none;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}",
 	".dsh-pet-chat *{box-sizing:border-box}",
@@ -3581,7 +3626,7 @@ const SCORE_POPUP_DURATION_MS = 2200;
 const SCORE_POPUP_CSS = [
 	".dsh-pet-score{position:fixed;z-index:2147483002;min-width:120px;text-align:center;",
 	"background:rgba(255,255,255,.97);border:1px solid rgba(255,179,0,.35);border-radius:12px;",
-	"box-shadow:0 10px 32px rgba(0,0,0,.22);padding:8px 16px 9px;font-weight:500;user-select:none;pointer-events:auto;",
+	"box-shadow:0 10px 32px rgba(0,0,0,.22);padding:8px 16px 9px;font-weight:600;user-select:none;pointer-events:auto;",
 	"font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo',sans-serif);}",
 	".dsh-pet-score.is-in{animation:dshPetScorePop .28s ease}",
 	".dsh-pet-score-val{font-size:22px;line-height:1.25;font-weight:700;color:#ff8f00;font-variant-numeric:tabular-nums}",
@@ -5131,7 +5176,7 @@ const TODO_CSS = [
 	"width:max(220px,calc(var(--f)*14.65));max-width:calc(100vw - 16px);pointer-events:auto;cursor:default}",
 	".dsh-pet-todo{--t:calc(var(--f)*" + TODO_FONT_SCALE + ");display:flex;flex-direction:column;",
 	"box-sizing:border-box;border-radius:inherit;overflow:hidden;color:#2b2b2b;font-size:var(--t);",
-	"line-height:1.5;font-weight:500;user-select:none;",
+	"line-height:1.5;font-weight:600;user-select:none;",
 	"font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo',sans-serif);",
 	"}",
 	".dsh-pet-todo *{box-sizing:border-box}",
@@ -7107,7 +7152,7 @@ const NOTE_CSS = [
 	"overflow:hidden;",
 	"width:min(calc(var(--t)*var(--note-wm,32)),calc(100vw - 16px));",
 	"height:calc(var(--t)*(1.23 + 1.615 + var(--note-ch,18) + 0.462 + 1.269));",
-	"font-weight:500;font-size:var(--t);line-height:1.5;color:#2b2b2b;font-family:inherit;user-select:none}",
+	"font-weight:600;font-size:var(--t);line-height:1.5;color:#2b2b2b;font-family:inherit;user-select:none}",
 	".dsh-pet-note-head{display:flex;align-items:center;gap:.462em;padding:.615em .692em;flex:0 0 auto;",
 	"border-bottom:1px solid rgba(0,0,0,.06)}",
 	".dsh-pet-note-title{font-size:1.077em;font-weight:600;flex:1;min-width:0;",
@@ -7327,7 +7372,7 @@ const TOOLTIP_CSS = [
 	"background:rgba(255,255,255,.96);color:#1f1f1f;",
 	"border:1px solid rgba(0,0,0,.12);",
 	"font-family:var(--dsh-pet-font-family,\"DshPetGothic\",\"Noto Sans JP\",\"Hiragino Sans\",\"Yu Gothic UI\",\"Yu Gothic\",\"Meiryo\",sans-serif);",
-	"font-weight:500;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;",
+	"font-weight:600;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;",
 	"white-space:nowrap;overflow:hidden;text-overflow:ellipsis;",
 	"box-shadow:0 calc(var(--dsh-pet-size,var(--pet-size,462px))*0.004) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.013) rgba(0,0,0,.18);",
 	"opacity:0;transition:opacity .12s ease;pointer-events:none;z-index:2}",

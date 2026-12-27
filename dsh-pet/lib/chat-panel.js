@@ -22003,7 +22003,7 @@ const TOOLTIP_CSS = [
 	"background:rgba(255,255,255,.96);color:#1f1f1f;",
 	"border:1px solid rgba(0,0,0,.12);",
 	"font-family:var(--dsh-pet-font-family,\"DshPetGothic\",\"Noto Sans JP\",\"Hiragino Sans\",\"Yu Gothic UI\",\"Yu Gothic\",\"Meiryo\",sans-serif);",
-	"font-weight:500;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;",
+	"font-weight:600;font-size:var(--dsh-pet-font-tip,calc(var(--dsh-pet-size,var(--pet-size,462px))*0.026));line-height:1.4;",
 	"white-space:nowrap;overflow:hidden;text-overflow:ellipsis;",
 	"box-shadow:0 calc(var(--dsh-pet-size,var(--pet-size,462px))*0.004) calc(var(--dsh-pet-size,var(--pet-size,462px))*0.013) rgba(0,0,0,.18);",
 	"opacity:0;transition:opacity .12s ease;pointer-events:none;z-index:2}",

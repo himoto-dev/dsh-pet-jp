@@ -6,7 +6,7 @@
  * @module dsh-pet/src/shared/menu/mount
  */
 import type { ContextMenuMount, MenuBranch, MenuLeaf, MenuNode } from './types.ts';
-import { pickPanelPosition } from './position.ts';
+import { pickPanelPosition, pickRootPanelPosition } from './position.ts';
 
 function isBranchNode(n: MenuNode): n is MenuBranch {
   return 'children' in n && Array.isArray((n as MenuBranch).children);
@@ -164,13 +164,21 @@ export function mountContextMenu(opts: {
   // 必须先 append 到文档：未入文档时量不到面板尺寸，一切「静默无显示」
   document.body.appendChild(root);
 
-  // 根面板定位：按 (x,y) 下落，超出 clamp 矩形时夹回（与子面板同一套逻辑但无触发项）
+  // 根面板定位：カーソルのそばに置き、下→上→高さ調整の順で clamp 内へ収める。
+  // デスクトップ Helper の小窓でも、メニューがペットから離れた画面端へ飛ばない。
   rootPanel.style.left = '';
   rootPanel.style.top = '';
   const rw = rootPanel.offsetWidth;
   const rh = rootPanel.offsetHeight;
-  rootPanel.style.left = Math.max(c.x + 4, Math.min(x, c.x + c.w - rw - 4)) + 'px';
-  rootPanel.style.top = Math.max(c.y + 4, Math.min(y, c.y + c.h - rh - 4)) + 'px';
+  const rootPos = pickRootPanelPosition({
+    panel: { w: rw, h: rh },
+    cursor: { x, y },
+    clamp: c,
+    maxHeight: clamp ? Math.min(460, Math.max(120, c.h - 16)) : undefined,
+  });
+  rootPanel.style.left = rootPos.left + 'px';
+  rootPanel.style.top = rootPos.top + 'px';
+  if (rootPos.maxHeight !== undefined) rootPanel.style.maxHeight = rootPos.maxHeight + 'px';
 
   // 指针整体离开菜单树（离开全部面板的并集）→ 200ms 后关闭整棵菜单；
   // 期间任何指针移动（mouseover 冒泡到 root）都视为仍在菜单内，取消关闭

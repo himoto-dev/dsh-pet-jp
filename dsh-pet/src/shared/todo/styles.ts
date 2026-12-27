@@ -38,7 +38,7 @@ export const TODO_CSS = [
   // 否则 em 会按它自己的字号再缩一遍。
   '.dsh-pet-todo{--t:calc(var(--f)*' + TODO_FONT_SCALE + ');display:flex;flex-direction:column;',
   'box-sizing:border-box;border-radius:inherit;overflow:hidden;color:#2b2b2b;font-size:var(--t);',
-  'line-height:1.5;font-weight:500;user-select:none;',
+  'line-height:1.5;font-weight:600;user-select:none;',
   "font-family:var(--dsh-pet-font-family,'DshPetGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI','Yu Gothic','Meiryo',sans-serif);",
   '}',
   '.dsh-pet-todo *{box-sizing:border-box}',
