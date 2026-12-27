@@ -259,7 +259,7 @@ describe('publishWhisper —— 第三方 whisper 接线', () => {
       assert.deepEqual(records[0], {
         petId: 'main',
         leaf: 'say',
-        data: { text: '这一句', image: '可爱', voiceTo: 'desktop' },
+        data: { text: '这一句', image: '可爱', voiceTo: 'web' },
       });
 
       const auto = await memory.publishWhisper('main', undefined, undefined, 'whisper');

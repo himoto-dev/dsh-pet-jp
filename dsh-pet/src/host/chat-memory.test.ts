@@ -219,7 +219,7 @@ describe('createChatMemory —— 指定配图的碎碎念', () => {
     }
   });
 
-  test('voiceTo：传了就用传的，没传按 display 推导（默认宠物 display=both → desktop）', async () => {
+  test('voiceTo：明示指定を優先し、未指定は display から導出する（既定ペット display=web → web）', async () => {
     const ws = poolWorkspace({ voiceEnabled: true });
     const records: Array<{ petId: string; leaf: string; data: Record<string, unknown> }> = [];
     try {
@@ -227,7 +227,7 @@ describe('createChatMemory —— 指定配图的碎碎念', () => {
       assert.equal(records[0]?.data.voiceTo, 'web', '显式传入优先于 display');
 
       await createMemory('纯文本一句', ws, ws.memeDir, { records }).publishWhisper('main');
-      assert.equal(records[1]?.data.voiceTo, 'desktop', '没传时按 display 推导：桌面优先');
+      assert.equal(records[1]?.data.voiceTo, 'web', '未指定なら display=web に従い Web 側で再生');
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
     }
@@ -259,10 +259,10 @@ describe('createChatMemory —— 指定配图的碎碎念', () => {
         undefined,
         'whisper',
       );
-      assert.equal(onRecords[0]?.data.voiceTo, 'desktop', '开关打开后周期碎碎念照常带 voiceTo');
+      assert.equal(onRecords[0]?.data.voiceTo, 'web', 'スイッチONの定期ひとりごとは voiceTo=web を付ける');
 
       await createMemory('一句', on, undefined, { records: onRecords }).publishWhisper('main');
-      assert.equal(onRecords[1]?.data.voiceTo, 'desktop', '开关打开后手动触发照常带 voiceTo');
+      assert.equal(onRecords[1]?.data.voiceTo, 'web', 'スイッチONの手動ひとりごとも voiceTo=web を付ける');
     } finally {
       rmSync(on.dir, { recursive: true, force: true });
     }
@@ -276,7 +276,7 @@ describe('createChatMemory —— 对话回复的 voiceTo', () => {
     try {
       const r = await createMemory('在的', ws, undefined, { records }).chatWithPet('main', '在吗');
       assert.equal(r.ok, true);
-      assert.equal(records[0]?.data.voiceTo, 'desktop', '默认宠物 display=both，桌面优先');
+      assert.equal(records[0]?.data.voiceTo, 'web', '既定ペット display=web なので Web 側で再生');
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
     }
