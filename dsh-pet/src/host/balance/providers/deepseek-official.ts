@@ -18,16 +18,16 @@ export const DEEPSEEK_OFFICIAL_PROVIDER_ID = 'deepseek-official';
 /** DeepSeek 官方 API Key 路由的内置定义。 */
 export const deepseekOfficial: BalanceProvider = {
   id: DEEPSEEK_OFFICIAL_PROVIDER_ID,
-  name: 'DeepSeek 官方',
+  name: 'DeepSeek 公式',
   credential: { mode: 'ref', ref: 'DEEPSEEK_API_KEY' },
   timeoutMs: QUERY_BUDGET_MS,
   async fetch({ key, provider }) {
     const res = await fetchWithRetry('https://api.deepseek.com/user/balance', key);
-    if (!res.ok) throw new Error('deepseek balance HTTP ' + res.status);
+    if (!res.ok) throw new Error('DeepSeek の残高 API が HTTP ' + res.status + ' を返しました');
     const body: unknown = await res.json();
     const infos = (body as { balance_infos?: unknown })?.balance_infos;
     if (!Array.isArray(infos) || infos.length === 0)
-      throw new Error('dsh-pet: deepseek balance 响应缺少 balance_infos');
+      throw new Error('dsh-pet: DeepSeek の残高レスポンスに balance_infos がありません');
     const wallets = infos.map((raw) => {
       const w = obj(raw) ?? {};
       const currency = str(w.currency, 'currency');

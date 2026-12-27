@@ -1,90 +1,90 @@
 /**
- * 城市天气查询（host 半侧，免 key）：Open-Meteo 的地名搜索与当前天气。
+ * 都市の天気を問い合わせます（host 側、API キー不要）。Open-Meteo の地名検索と現在天気を利用。
  *
- * 只回答“这座城市现在什么天气”，不猜城市、不编数值：城市查不到或字段非法都返回 null。
- * 两级缓存：城市 → 坐标 7 天（地名不会变），坐标 → 天气 1 小时。
- * 依赖全局 fetch；调用方负责把结果变成一句人话，本模块不拼文案。
+ * 「この都市の今の天気」だけを答え、都市を推測したり数値をでっち上げたりしません。都市が引けない／項目が不正なら null。
+ * 2 段階キャッシュ：都市 → 緯度経度は 7 日（地名は変わらない）、緯度経度 → 天気は 1 時間。
+ * グローバル fetch に依存。結果を人間らしい 1 文にするのは呼び出し側の仕事で、本モジュールは文章を作りません。
  * @module dsh-pet/src/host/weather
  */
 import { fetchJson } from './fetch-json.ts';
 import { wmoText } from './wmo-code.ts';
 
-/** 一次查询可注入的依赖（测试用）。 */
+/** 1 回の問い合わせに注入できる依存関係（テスト用）。 */
 export interface QueryWeatherDeps {
-  /** 注入的 fetch；缺省用全局 fetch。 */
+  /** 注入する fetch。省略時はグローバル fetch。 */
   readonly fetchImpl?: typeof fetch;
-  /** 注入的等待（重试间隔）；缺省用 setTimeout。 */
+  /** 注入する待機処理（リトライ間隔）。省略時は setTimeout。 */
   readonly sleep?: (ms: number) => Promise<void>;
-  /** 注入的时钟（ms）；缺省 `Date.now`，用于缓存判定。 */
+  /** 注入するクロック（ms）。省略時は `Date.now`。キャッシュ判定に使います。 */
   readonly now?: () => number;
-  /** 跳过坐标与天气两级缓存的读取强制重查；成功后照旧覆盖缓存，失败不动旧值。 */
+  /** 緯度経度・天気の 2 段キャッシュを読まずに強制再取得。成功時は従来どおり上書き、失敗時は旧値のまま。 */
   readonly force?: boolean;
 }
 
-/** 当前天气快照，字段全部来自 Open-Meteo 的 `current` 段。 */
+/** 現在天気のスナップショット。全項目が Open-Meteo の `current` セクション由来です。 */
 export interface WeatherSnapshot {
-  /** 城市名，取地名搜索返回的中文名（与用户输入可能不同）。 */
+  /** 都市名。地名検索が返す表示名（ユーザー入力と違うことがあります）。 */
   readonly city: string;
-  /** 气温（°C）。 */
+  /** 気温（°C）。 */
   readonly temperatureC: number;
   /** 体感温度（°C）。 */
   readonly apparentC: number;
-  /** 相对湿度（%）。 */
+  /** 相対湿度（%）。 */
   readonly humidityPercent: number;
-  /** 风速（km/h）。 */
+  /** 風速（km/h）。 */
   readonly windKph: number;
-  /** WMO 天气码，原样保留。 */
+  /** WMO 天気コード。そのまま保持します。 */
   readonly code: number;
-  /** 天气码的中文短语。 */
+  /** 天気コードの日本語表現。 */
   readonly summary: string;
-  /** 观测时刻，站点当地时间（ISO 字符串，不带时区后缀）。 */
+  /** 観測時刻。現地時刻の ISO 文字列（タイムゾーン接尾辞なし）。 */
   readonly observedAt: string;
 }
 
-/** 坐标缓存有效期（ms）：城市不会搬家。 */
+/** 緯度経度キャッシュの有効期限（ms）：都市は引っ越しません。 */
 const GEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** 天气缓存有效期（ms）：1 小时——闲聊里不必拿"实时"换每次请求。 */
+/** 天気キャッシュの有効期限（ms）：1 時間。雑談で「リアルタイム」のために毎回流す必要はありません。 */
 const WEATHER_TTL_MS = 60 * 60 * 1000;
-/** 坐标缓存条目上限：对话里出现的城市数有限，32 条足够。 */
+/** 緯度経度キャッシュの件数上限：会話に現れる都市は限られるので 32 件で十分です。 */
 const GEO_CACHE_MAX = 32;
 
-/** 地名搜索：只取第一条，中文名优先。 */
+/** 地名検索：先頭 1 件のみ取得。中国語名を優先します。 */
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=';
 
-/** 当前天气端点。 */
+/** 現在天気のエンドポイント。 */
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 
-/** 需要的 current 字段。 */
+/** 必要な current 項目。 */
 const CURRENT_FIELDS = 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code';
 
-/** 一个已解析的地点。 */
+/** 解決済みの地点。 */
 interface Place {
-  /** 地名（展示用）。 */
+  /** 地名（表示用）。 */
   readonly name: string;
-  /** 纬度（度）。 */
+  /** 緯度（度）。 */
   readonly latitude: number;
-  /** 经度（度）。 */
+  /** 経度（度）。 */
   readonly longitude: number;
 }
 
-/** 城市名 → 地点，带写入时刻。 */
+/** 都市名 → 地点。書き込み時刻付き。 */
 const geoCache = new Map<string, { readonly place: Place; readonly at: number }>();
 
-/** 最近一次天气结果；键是坐标，坐标变了就重查。 */
+/** 直近の天気結果。鍵は緯度経度で、変われば再取得します。 */
 let weatherCache: { readonly key: string; readonly value: WeatherSnapshot; readonly at: number } | null = null;
 
-/** 清空两级缓存。 @internal 仅测试使用。 */
+/** 2 段キャッシュを空にします。 @internal テスト専用。 */
 export function resetWeatherCache(): void {
   geoCache.clear();
   weatherCache = null;
 }
 
 /**
- * 查一座城市此刻的天气。
+ * ある都市の現在の天気を取得します。
  *
- * @param city - 城市名（中文或英文皆可，交给地名搜索解析）；纯空白视作没给城市。
- * @param deps - 可注入的 fetch、等待与时钟。
- * @returns 天气快照；城市解析不到或上游字段非法时为 null。
+ * @param city - 都市名（日本語・英語・中国語など。地名検索に渡します）。空白だけなら未指定扱い。
+ * @param deps - 注入可能な fetch、待機、クロック。
+ * @returns 天気スナップショット。都市が解決できない／上流項目が不正なら null。
  */
 export async function queryWeather(city: string, deps: QueryWeatherDeps = {}): Promise<WeatherSnapshot | null> {
   const name = city.trim();
@@ -106,13 +106,13 @@ export async function queryWeather(city: string, deps: QueryWeatherDeps = {}): P
   return snapshot;
 }
 
-/** 城市名 → 坐标；命中缓存时不再发请求；原名查不到时换另一种形态再试一次。 */
+/** 都市名 → 緯度経度。キャッシュ命中時は送信せず、原名で見つからなければ別表記でもう 1 回試します。 */
 async function geocode(city: string, deps: QueryWeatherDeps): Promise<Place | null> {
   const now = deps.now ?? Date.now;
   const hit = geoCache.get(city);
   if (deps.force !== true && hit !== undefined && now() - hit.at < GEO_TTL_MS) return hit.place;
-  // 上游对同一地名的两种写法命中情况不一致：实测「扬州」零命中而「扬州市」命中，
-  // 「南京市」零命中而「南京」命中——IP 定位给的名字带不带后缀都有可能，两个方向都得试
+  // 上流は同じ地名の 2 通りの表記で命中が揃いません：実測で「揚州」は 0 件、「揚州市」は命中、
+  // 「南京市」は 0 件、「南京」は命中。IP 判定の名前は接尾辞の有無がまちまちなので、両方向を試します
   const alternate = alternateCityName(city);
   const place = (await searchPlace(city, deps)) ?? (alternate === null ? null : await searchPlace(alternate, deps));
   if (place === null) return null;
@@ -121,10 +121,10 @@ async function geocode(city: string, deps: QueryWeatherDeps): Promise<Place | nu
 }
 
 /**
- * 同一个城市的另一种写法：带「市 / 县 / 区 / 旗」后缀的去掉后缀，不带后缀的补「市」。
+ * 同じ都市のもう 1 つの表記：「市 / 県 / 区 / 旗」の接尾辞付きなら外し、なしなら「市」を付けます。
  *
- * @param city - 已 trim 的城市名。
- * @returns 另一种写法；去掉后缀后不足两个字时返回 null（免得把「沙市」削成「沙」再查一次）。
+ * @param city - trim 済みの都市名。
+ * @returns もう 1 つの表記。接尾辞を外して 2 文字未満になる場合は null（「沙市」→「沙」で再検索しないように）。
  */
 function alternateCityName(city: string): string | null {
   const bare = city.replace(/[市县区旗]$/u, '');
@@ -132,7 +132,7 @@ function alternateCityName(city: string): string | null {
   return city + '市';
 }
 
-/** 一次地名搜索：取第一条结果的坐标与中文名。 */
+/** 地名検索 1 回分：先頭結果の緯度経度と日本語・現地名を取得します。 */
 async function searchPlace(name: string, deps: QueryWeatherDeps): Promise<Place | null> {
   let body: Record<string, unknown> | undefined;
   try {
@@ -155,7 +155,7 @@ async function searchPlace(name: string, deps: QueryWeatherDeps): Promise<Place 
   return { name: textOf(first?.name) ?? name, latitude, longitude };
 }
 
-/** 拉当前天气；任一必备字段缺失或非数值都算查询失败。 */
+/** 現在天気を取得。必須項目の欠落や非数値は問い合わせ失敗として扱います。 */
 async function fetchCurrent(place: Place, deps: QueryWeatherDeps): Promise<WeatherSnapshot | null> {
   const url =
     FORECAST_URL +
@@ -204,7 +204,7 @@ async function fetchCurrent(place: Place, deps: QueryWeatherDeps): Promise<Weath
   };
 }
 
-/** 写坐标缓存；超过上限时先丢最旧的一条。 */
+/** 緯度経度キャッシュへ書き込み。上限を超えたら最も古い 1 件を捨てます。 */
 function rememberPlace(city: string, place: Place, at: number): void {
   if (geoCache.size >= GEO_CACHE_MAX && !geoCache.has(city)) {
     let oldestKey: string | undefined;
@@ -220,19 +220,19 @@ function rememberPlace(city: string, place: Place, at: number): void {
   geoCache.set(city, { place, at });
 }
 
-/** 取普通对象；数组、null 与其它类型返回 undefined。 */
+/** 通常オブジェクトを取得。配列、null、その他は undefined。 */
 function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
-/** 取非空字符串；其它类型或空串返回 undefined。 */
+/** 非空文字列を取得。他の型や空文字は undefined。 */
 function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
-/** 取有限数值；字符串也接受（上游偶尔把数字写成字符串）。 */
+/** 有限の数値を取得。数値文字列も受け付けます（上流が数字を文字列で返すことがあります）。 */
 function numberOrUndefined(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined;
   if (typeof value === 'string' && value.trim() === '') return undefined;

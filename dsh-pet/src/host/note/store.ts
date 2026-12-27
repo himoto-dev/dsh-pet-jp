@@ -214,7 +214,7 @@ export class NoteStore {
       raw = await readFile(this.file, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        this.log.warn?.(`[dsh-pet] 笔记文件读取失败，按空清单继续：${messageOf(error)}`);
+        this.log.warn?.(`[dsh-pet] ノートファイルの読み込みに失敗したため、空の一覧で続行します：${messageOf(error)}`);
       }
       return [];
     }
@@ -238,9 +238,13 @@ export class NoteStore {
     const backup = `${this.file}.corrupt-${Date.now()}`;
     try {
       await rename(this.file, backup);
-      this.log.warn?.(`[dsh-pet] 笔记文件不可用（${reason}），已备份到 ${backup}，本次按空清单继续`);
+      this.log.warn?.(
+        `[dsh-pet] ノートファイルを使用できないため（${reason}）、${backup} にバックアップしました。今回は空の一覧で続行します`,
+      );
     } catch (error) {
-      this.log.warn?.(`[dsh-pet] 笔记文件不可用（${reason}），备份失败：${messageOf(error)}`);
+      this.log.warn?.(
+        `[dsh-pet] ノートファイルを使用できないため（${reason}）、バックアップにも失敗しました：${messageOf(error)}`,
+      );
     }
   }
 

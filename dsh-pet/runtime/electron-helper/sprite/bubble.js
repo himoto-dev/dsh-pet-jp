@@ -66,7 +66,7 @@ Object.assign(PetSprite.prototype, {
         'dsh-pet-note-bubble',
       );
       this.bubble.classList.add('is-on');
-      window.__dshPetDebug.lastBubbleTitle = '待办事项';
+      window.__dshPetDebug.lastBubbleTitle = 'ToDoリスト';
       this.syncInputBusy();
       return;
     }
@@ -83,7 +83,7 @@ Object.assign(PetSprite.prototype, {
         'dsh-pet-todo-bubble',
       );
       this.bubble.classList.add('is-on');
-      window.__dshPetDebug.lastBubbleTitle = '笔记';
+      window.__dshPetDebug.lastBubbleTitle = 'ノート';
       this.syncInputBusy();
       return;
     }

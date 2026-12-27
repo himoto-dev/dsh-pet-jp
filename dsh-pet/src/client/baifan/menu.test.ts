@@ -10,6 +10,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import type { ActivityAssets } from './assets.ts';
+import { LABEL } from './constants.ts';
 import { createMenu } from './menu.ts';
 import type { Show } from './show.ts';
 import type { Transport } from './transport.ts';
@@ -113,7 +114,7 @@ describe('createMenu', () => {
       main: { pets: [{ id: 'pet-1' }], animations: { baifan: ['a', 'b'] } },
     }));
     const { show, starts } = fakeShow();
-    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { 吃白饭: 'pet-1' } }) }), transport, show);
+    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { [LABEL]: 'pet-1' } }) }), transport, show);
 
     menu.tick();
     await flush();
@@ -152,12 +153,13 @@ describe('createMenu', () => {
     assert.ok(post !== undefined, '配了玩法应发 POST /menu/item');
     assert.equal(post.path, '/menu/item');
     assert.deepEqual((post.body as Record<string, unknown>).owner, 'dsh-pet-baifan', '菜单项 owner 固定为吃白饭');
+    assert.deepEqual((post.body as Record<string, unknown>).labels, [LABEL], '注册时应带上当前玩法标签');
   });
 
   test('点播：被点的宠物不属于任何条目 → 不开演', async () => {
     const { transport } = fakeTransport(() => ({ main: { pets: [{ id: 'other' }], animations: { baifan: ['a'] } } }));
     const { show, starts } = fakeShow();
-    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { 吃白饭: 'pet-1' } }) }), transport, show);
+    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { [LABEL]: 'pet-1' } }) }), transport, show);
 
     menu.tick();
     await flush();
@@ -168,7 +170,7 @@ describe('createMenu', () => {
   test('dispose 后：不再读点击', async () => {
     const { transport, calls } = fakeTransport(() => ({ ok: true }));
     const { show } = fakeShow();
-    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { 吃白饭: 'pet-1' } }) }), transport, show);
+    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { [LABEL]: 'pet-1' } }) }), transport, show);
 
     menu.dispose();
     menu.tick();

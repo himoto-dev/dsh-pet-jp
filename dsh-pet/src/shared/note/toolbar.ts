@@ -21,13 +21,13 @@ export type MarkdownAction = 'bold' | 'italic' | 'heading' | 'list' | 'quote' | 
 
 /** 按钮顺序与文案：面板照这个顺序渲染，测试照这个顺序断言。 */
 export const MARKDOWN_BUTTONS: readonly { action: MarkdownAction; label: string }[] = [
-  { action: 'bold', label: '粗体' },
+  { action: 'bold', label: '太字' },
   { action: 'italic', label: '斜体' },
-  { action: 'heading', label: '标题' },
-  { action: 'list', label: '列表' },
+  { action: 'heading', label: '見出し' },
+  { action: 'list', label: 'リスト' },
   { action: 'quote', label: '引用' },
-  { action: 'code', label: '代码' },
-  { action: 'link', label: '链接' },
+  { action: 'code', label: 'コード' },
+  { action: 'link', label: 'リンク' },
 ];
 
 /** 无序列表前缀。 */
@@ -159,7 +159,7 @@ function wrapCode(current: TextSelection): TextSelection {
   const { text, start, end } = current;
   const selected = text.slice(start, end);
   if (!selected.includes('\n')) {
-    return wrapSelection(current, '`', '`', '代码');
+    return wrapSelection(current, '`', '`', 'コード');
   }
   const body = '```\n' + selected + '\n```';
   return {
@@ -181,7 +181,7 @@ function wrapCode(current: TextSelection): TextSelection {
 function wrapLink(current: TextSelection): TextSelection {
   const { text, start, end } = current;
   const selected = text.slice(start, end);
-  const label = selected === '' ? '链接文字' : selected;
+  const label = selected === '' ? 'リンクテキスト' : selected;
   const url = 'https://';
   const body = '[' + label + '](' + url + ')';
   const urlStart = start + 1 + label.length + 2;
@@ -203,7 +203,7 @@ export function applyMarkdownAction(action: MarkdownAction, current: TextSelecti
   const safe = clampSelection(current);
   switch (action) {
     case 'bold':
-      return wrapSelection(safe, '**', '**', '粗体');
+      return wrapSelection(safe, '**', '**', '太字');
     case 'italic':
       return wrapSelection(safe, '*', '*', '斜体');
     case 'heading':

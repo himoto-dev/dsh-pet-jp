@@ -22,21 +22,21 @@ export interface CliOptions {
 }
 
 /** --help 正文。 */
-export const USAGE = `dsh-pet 独立模式（不需要 DSH）
+export const USAGE = `dsh-pet スタンドアロンモード（DSH 不要）
 
-用法：dsh-pet-standalone [选项]
+使い方：dsh-pet-standalone [オプション]
 
-选项：
-  --port <端口>   监听端口（默认 ${DEFAULT_STANDALONE_PORT}；被占用时自动向后顺延）
-  --check         只体检：打印配置来源、宠物清单与 Electron 状态，不启动窗口
-  --local         配置改存程序根下的 data/（等同托盘里勾上，下次启动生效）
-  --dsh           配置改回默认的 DSH 目录（等同托盘里取消勾选）
-  -h, --help      显示本帮助
+オプション：
+  --port <ポート>   待ち受けポート（既定 ${DEFAULT_STANDALONE_PORT}。使用中なら次の空きポートへ順に移動）
+  --check           診断のみ：設定の読み込み元、ペット一覧、Electron の状態を表示し、ウィンドウは起動しません
+  --local           設定の保存先をプログラム直下の data/ に変更（トレイでチェックを入れるのと同じ。次回起動から有効）
+  --dsh             設定の保存先を既定の DSH ディレクトリに戻す（トレイのチェックを外すのと同じ）
+  -h, --help        このヘルプを表示
 
-说明：
-  桌宠在独立模式下以「透明置顶小窗」运行；浏览器内浮层需要有 DSH 网页，独立模式不提供。
-  对话与碎碎念可在本机 AI 设置页配置 API 后显式启用；未配置时不发送模型请求。
-  余额 / DSH 会话工作状态 / 系统通知仍需要 DSH 宿主。
+補足：
+  スタンドアロンモードのデスクトップペットは「透明な常最前面ウィンドウ」で動作します。ブラウザ内のオーバーレイには DSH の Web 画面が必要で、スタンドアロンモードでは利用できません。
+  チャットとひとりごとは、ローカルの AI 設定ページで API を設定して明示的に有効にすると使えます。未設定の場合はモデルへのリクエストを送信しません。
+  残高照会／DSH のセッション作業状態／システム通知には、引き続き DSH ホストが必要です。
 `;
 
 /**
@@ -61,11 +61,11 @@ export function parseArgs(argv: string[]): { options: CliOptions } | { error: st
       if (arg === '--port') index += 1;
       const value = Number(raw);
       if (!Number.isInteger(value) || value < 1 || value > 65535) {
-        return { error: `--port 需要 1..65535 的整数端口，收到 ${JSON.stringify(raw)}` };
+        return { error: `--port には 1〜65535 の整数を指定してください。入力値：${JSON.stringify(raw)}` };
       }
       options.port = value;
     } else {
-      return { error: `未知参数：${arg}` };
+      return { error: `不明な引数です：${arg}` };
     }
   }
   return { options };
@@ -90,7 +90,7 @@ export function configPathsFor(root: string, home: string, dataDir?: string): Co
 
 /** 宠物列表的展示串：display 原样打印，供用户确认。 */
 export function describePets(pets: Record<string, unknown>[]): string {
-  if (pets.length === 0) return '（没有宠物：配置里 pets 为空）';
+  if (pets.length === 0) return '（ペットなし：設定の pets が空です）';
   return pets
     .map((pet) => `${String(pet.id ?? '?')}(size=${String(pet.size ?? '?')}, display=${String(pet.display ?? '?')})`)
     .join('  ');

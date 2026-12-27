@@ -51,7 +51,7 @@ export const NOTE_CATEGORY_MAX = 40;
 export const NOTE_BODY_MAX_BYTES = 1024 * 1024;
 
 /** 空标题的回落文案：与 wudao-notes 一致，新建后标题栏留空就是这个。 */
-export const DEFAULT_NOTE_TITLE = '未命名笔记';
+export const DEFAULT_NOTE_TITLE = '無題のノート';
 
 /** 落盘文件的根。 */
 export interface NoteFile {
@@ -184,7 +184,9 @@ export function parseNoteFile(raw: unknown): NoteRecord[] {
   // 缺 version 的是本字段引入之前的文件，按当前版本读；高于当前版本说明是更新的 dsh-pet 写的。
   const version = typeof root.version === 'number' && Number.isFinite(root.version) ? root.version : NOTE_FILE_VERSION;
   if (version > NOTE_FILE_VERSION) {
-    throw new Error(`笔记文件版本 ${version} 高于本版本支持的 ${NOTE_FILE_VERSION}`);
+    throw new Error(
+      `ノートファイルのバージョン ${version} は、このバージョンが対応する ${NOTE_FILE_VERSION} より新しいです`,
+    );
   }
   const list = Array.isArray(root.notes) ? root.notes : [];
   const out: NoteRecord[] = [];

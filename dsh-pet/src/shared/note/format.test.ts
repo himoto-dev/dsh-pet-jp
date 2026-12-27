@@ -53,16 +53,16 @@ describe('relativeTime', () => {
   const HOUR = 60 * MIN;
 
   test('一分钟内、按分钟、按小时', () => {
-    assert.equal(relativeTime(now - 30 * 1000, now), '刚刚');
-    assert.equal(relativeTime(now - 5 * MIN, now), '5 分钟前');
-    assert.equal(relativeTime(now - 3 * HOUR, now), '3 小时前');
+    assert.equal(relativeTime(now - 30 * 1000, now), 'たった今');
+    assert.equal(relativeTime(now - 5 * MIN, now), '5分前');
+    assert.equal(relativeTime(now - 3 * HOUR, now), '3時間前');
   });
 
-  test('跨到昨天用「昨天」，一周内用「N 天前」', () => {
+  test('跨到昨天用「昨日」，一周内用「N日前」', () => {
     const yesterdayNoon = new Date(2026, 11, 8, 12, 0, 0).getTime();
-    assert.equal(relativeTime(yesterdayNoon, now), '昨天');
+    assert.equal(relativeTime(yesterdayNoon, now), '昨日');
     const fourDaysAgo = new Date(2026, 11, 5, 12, 0, 0).getTime();
-    assert.equal(relativeTime(fourDaysAgo, now), '4 天前');
+    assert.equal(relativeTime(fourDaysAgo, now), '4日前');
   });
 
   test('超过一周用日期；跨年带年份', () => {
@@ -72,8 +72,8 @@ describe('relativeTime', () => {
     assert.equal(relativeTime(lastYear, now), '2025年3月2日');
   });
 
-  test('未来时刻按「刚刚」处理，不出现负号', () => {
-    assert.equal(relativeTime(now + 5 * HOUR, now), '刚刚');
+  test('未来时刻按「たった今」处理，不出现负号', () => {
+    assert.equal(relativeTime(now + 5 * HOUR, now), 'たった今');
   });
 });
 

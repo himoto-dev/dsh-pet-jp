@@ -13,29 +13,33 @@ import type { AiRuntime } from './types.ts';
 
 /** 本层自己写的固定文案：只有这些能原样透出给调用方。 */
 const OWN_MESSAGES: readonly string[] = [
-  'Standalone AI could not answer this request.',
-  'Standalone AI returned no text.',
-  'Standalone AI response exceeds limits.',
+  'スタンドアロン AI はこのリクエストに応答できませんでした。',
+  'スタンドアロン AI からテキストが返されませんでした。',
+  'スタンドアロン AI の応答が上限を超えています。',
 ];
 
 /** 把传输层异常归一成可示人的错误；鉴权失败顺带置位暂停，等用户重新保存设置。 */
 function normalizeFailure(runtime: AiRuntime, controller: AbortController, error: unknown): Error {
   if (isAuthenticationFailure(error)) {
     runtime.paused = true;
-    runtime.logger.warn('Standalone AI authentication failed; save settings again to resume.');
-    return new Error('Standalone AI authentication failed. Check credentials and save settings again.', {
+    runtime.logger.warn('スタンドアロン AI の認証に失敗しました。再開するには設定を保存し直してください。');
+    return new Error('スタンドアロン AI の認証に失敗しました。認証情報を確認し、設定を保存し直してください。', {
       cause: error,
     });
   }
   if (controller.signal.aborted) {
-    return new Error('Standalone AI request cancelled or timed out.', { cause: error });
+    return new Error('スタンドアロン AI のリクエストがキャンセルされたか、タイムアウトしました。', { cause: error });
   }
   if (isRateLimitFailure(error)) {
-    return new Error('Standalone AI provider rate limit reached. Please wait.', { cause: error });
+    return new Error('スタンドアロン AI プロバイダーのレート制限に達しました。しばらく待ってください。', {
+      cause: error,
+    });
   }
   if (error instanceof Error && OWN_MESSAGES.includes(error.message)) return error;
-  runtime.logger.warn('Standalone AI request failed.');
-  return new Error('Standalone AI request failed. Check the endpoint and model settings.', { cause: error });
+  runtime.logger.warn('スタンドアロン AI のリクエストに失敗しました。');
+  return new Error('スタンドアロン AI のリクエストに失敗しました。エンドポイントとモデルの設定を確認してください。', {
+    cause: error,
+  });
 }
 
 /**
@@ -47,11 +51,12 @@ export function createTextStream(
   runtime: AiRuntime,
 ): (options: unknown) => AsyncIterable<{ type: 'text'; text: string }> {
   return async function* stream(options) {
-    if (!runtime.ready()) throw new Error('Standalone AI is not ready. Configure and enable the model first.');
+    if (!runtime.ready())
+      throw new Error('スタンドアロン AI の準備ができていません。先にモデルを設定して有効にしてください。');
     const settings = runtime.store.current();
     const { request, signal: callerSignal } = parseRequest(options, settings.model);
-    if (callerSignal?.aborted) throw new Error('Standalone AI request cancelled.');
-    if (runtime.active) throw new Error('Standalone AI is busy. Please wait.');
+    if (callerSignal?.aborted) throw new Error('スタンドアロン AI のリクエストはキャンセルされました。');
+    if (runtime.active) throw new Error('スタンドアロン AI は使用中です。しばらくお待ちください。');
     const controller = new AbortController();
     runtime.active = controller;
     const abort = () => controller.abort();
@@ -64,18 +69,19 @@ export function createTextStream(
       while (true) {
         const part: IteratorResult<AiTransportEvent> = await abortable(iterator.next(), controller.signal);
         // 流式过程中设置可能被保存、服务也可能被释放，每次都重新确认。
-        if (controller.signal.aborted || !runtime.ready()) throw new Error('Standalone AI request cancelled.');
+        if (controller.signal.aborted || !runtime.ready())
+          throw new Error('スタンドアロン AI のリクエストはキャンセルされました。');
         if (part.done) break;
         // 事件数也要有上限，防止对端用大量空块拖住进程。
-        if (++events > MAX_EVENTS) throw new Error('Standalone AI response exceeds limits.');
-        if (part.value.refusal) throw new Error('Standalone AI could not answer this request.');
+        if (++events > MAX_EVENTS) throw new Error('スタンドアロン AI の応答が上限を超えています。');
+        if (part.value.refusal) throw new Error('スタンドアロン AI はこのリクエストに応答できませんでした。');
         const text = part.value.text;
         if (!text) continue;
         emitted += text.length;
-        if (emitted > MAX_OUTPUT_CHARS) throw new Error('Standalone AI response exceeds limits.');
+        if (emitted > MAX_OUTPUT_CHARS) throw new Error('スタンドアロン AI の応答が上限を超えています。');
         yield { type: 'text', text };
       }
-      if (emitted === 0) throw new Error('Standalone AI returned no text.');
+      if (emitted === 0) throw new Error('スタンドアロン AI からテキストが返されませんでした。');
     } catch (error) {
       throw normalizeFailure(runtime, controller, error);
     } finally {
@@ -84,7 +90,7 @@ export function createTextStream(
       controller.abort();
       if (runtime.active === controller) runtime.active = undefined;
       // return() 可能等待挂起的读取；只观察结果，绝不阻塞取消。
-      void iterator.return?.().catch(() => runtime.logger.debug('Standalone AI transport closed.'));
+      void iterator.return?.().catch(() => runtime.logger.debug('スタンドアロン AI のトランスポートを閉じました。'));
     }
   };
 }

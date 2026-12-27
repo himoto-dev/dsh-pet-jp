@@ -79,29 +79,29 @@ describe('chatActionNames —— 对话联动的动作范围（只有 categories
 });
 
 describe('actionInstruction —— 注入 user 正文的动作指令', () => {
-  test('与配图同句式：可选、按语境挑、没有合适的就不写', () => {
-    const text = actionInstruction(['优雅女仆舞']);
-    assert.ok(text.includes('[动作]'), '必须有 [动作] 段');
-    assert.ok(text.includes('挑最贴合当前语境的'), '要按语境挑，不是随机抽');
-    assert.ok(text.includes('没有合适的就完全不要写这个标记'), '不强选');
+  test('画像指示と同じ文体：任意、文脈に合わせて選ぶ、合うものがないなら書かない', () => {
+    const text = actionInstruction(['優雅なメイドダンス']);
+    assert.ok(text.includes('[动作]'), '[动作] セクションが必要');
+    assert.ok(text.includes('今の文脈にいちばん合うもの'), 'ランダムではなく文脈に合わせて選ぶ');
+    assert.ok(text.includes('このタグは一切書かないでください'), '無理に選ばない');
   });
 
-  test('每个名字各占一行（与配图清单同款）', () => {
-    const names = ['优雅女仆舞', '原地小憩沉眠'];
+  test('各名称を 1 行ずつ（画像一覧と同じ形式）', () => {
+    const names = ['優雅なメイドダンス', 'うとうとお昼寝'];
     const text = actionInstruction(names);
-    for (const name of names) assert.ok(text.includes('- ' + name), '清单里缺 ' + name);
+    for (const name of names) assert.ok(text.includes('- ' + name), '一覧に ' + name + ' がありません');
     assert.equal(text.split('\n').filter((line) => line.startsWith('- ')).length, names.length);
   });
 
-  test('标记格式与解析一致：另起一行写 [动作:名称]', () => {
-    const text = actionInstruction(['优雅女仆舞']);
+  test('タグ形式は解析側と一致：改行して [动作:名称] と書く', () => {
+    const text = actionInstruction(['優雅なメイドダンス']);
     assert.ok(text.includes('[动作:名称]'));
-    assert.ok(text.includes('名称原样照抄'));
+    assert.ok(text.includes('名称はそのままコピー'));
   });
 });
 
 describe('extractChatAction —— 动作标记的采纳与剥离', () => {
-  const NAMES = ['优雅女仆舞', '原地小憩沉眠', '轻快摇摆舞'];
+  const NAMES = ['優雅なメイドダンス', 'うとうとお昼寝', '轻快摇摆舞'];
 
   test('命中 → 剥掉标记、返回动作名', () => {
     const r = extractChatAction('好呀～看我转一圈！\n[动作:轻快摇摆舞]', NAMES);
@@ -110,8 +110,8 @@ describe('extractChatAction —— 动作标记的采纳与剥离', () => {
   });
 
   test('全角冒号与名称前后空白都能识别', () => {
-    assert.equal(extractChatAction('好的\n[动作：优雅女仆舞]', NAMES).action, '优雅女仆舞');
-    assert.equal(extractChatAction('好的\n[动作:  原地小憩沉眠  ]', NAMES).action, '原地小憩沉眠');
+    assert.equal(extractChatAction('好的\n[动作：優雅なメイドダンス]', NAMES).action, '優雅なメイドダンス');
+    assert.equal(extractChatAction('好的\n[动作:  うとうとお昼寝  ]', NAMES).action, 'うとうとお昼寝');
   });
 
   test('名称不在白名单 → 剥掉标记但不采纳（不把标记露给用户）', () => {
@@ -121,8 +121,8 @@ describe('extractChatAction —— 动作标记的采纳与剥离', () => {
   });
 
   test('多个标记 → 只采纳白名单内第一个，其余全剥', () => {
-    const r = extractChatAction('嗯\n[动作:不存在]\n[动作:优雅女仆舞]\n[动作:轻快摇摆舞]', NAMES);
-    assert.equal(r.action, '优雅女仆舞');
+    const r = extractChatAction('嗯\n[动作:不存在]\n[动作:優雅なメイドダンス]\n[动作:轻快摇摆舞]', NAMES);
+    assert.equal(r.action, '優雅なメイドダンス');
     assert.equal(r.text.includes('[动作'), false);
   });
 
@@ -133,13 +133,13 @@ describe('extractChatAction —— 动作标记的采纳与剥离', () => {
   });
 
   test('只写标记没有正文 → 文本为空（调用方据此不弹气泡）', () => {
-    const r = extractChatAction('[动作:优雅女仆舞]', NAMES);
+    const r = extractChatAction('[动作:優雅なメイドダンス]', NAMES);
     assert.equal(r.text, '');
-    assert.equal(r.action, '优雅女仆舞');
+    assert.equal(r.action, '優雅なメイドダンス');
   });
 
   test('空名单 → 标记照剥但不采纳（开关关闭时的路径）', () => {
-    const r = extractChatAction('好的\n[动作:优雅女仆舞]', []);
+    const r = extractChatAction('好的\n[动作:優雅なメイドダンス]', []);
     assert.equal(r.action, undefined);
     assert.equal(r.text, '好的');
   });

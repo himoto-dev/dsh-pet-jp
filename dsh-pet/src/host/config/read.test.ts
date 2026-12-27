@@ -74,7 +74,7 @@ describe('readDefaultConfig', () => {
 
   test('内置默认缺失 → 抛错，不返回半成品', () => {
     withPaths((paths) => {
-      assert.throws(() => readDefaultConfig(paths), /内置默认配置缺失/);
+      assert.throws(() => readDefaultConfig(paths), /組み込みの既定設定が見つからない/);
     });
   });
 });

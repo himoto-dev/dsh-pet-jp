@@ -50,15 +50,15 @@ test('disabled model selection cannot be overridden; metadata and saves make no 
     assert.deepEqual(ai.listProviders(), []);
     assert.deepEqual(await ai.listModels('standalone'), []);
     assert.equal(await ai.resolveModelInfo(), undefined);
-    await assert.rejects(collect(ai.stream(options)), /not ready/);
+    await assert.rejects(collect(ai.stream(options)), /準備ができていません/);
     await ai.saveSettings(config);
     assert.equal(ai.isReady(), true);
     assert.deepEqual(ai.currentSelection(), { provider: 'standalone', model: 'test-model' });
     assert.equal((await ai.listModels('standalone'))[0].id, 'test-model');
     assert.equal((await ai.resolveModelInfo('standalone', 'test-model'))?.id, 'test-model');
     assert.equal(await ai.resolveModelInfo('other', 'test-model'), undefined);
-    await assert.rejects(collect(ai.stream({ ...options, provider: 'other' })), /selection/);
-    await assert.rejects(collect(ai.stream({ ...options, model: 'other' })), /selection/);
+    await assert.rejects(collect(ai.stream({ ...options, provider: 'other' })), /モデル選択または入力が無効です/);
+    await assert.rejects(collect(ai.stream({ ...options, model: 'other' })), /モデル選択または入力が無効です/);
     assert.equal(calls, 0);
     ai.dispose();
     assert.equal(ai.isReady(), false);
@@ -198,11 +198,11 @@ test('auth failures are fixed/redacted and pause until explicit save, without SD
     async (ai) => {
       await assert.rejects(
         collect(ai.stream(options)),
-        /^Error: Standalone AI authentication failed\. Check credentials and save settings again\.$/,
+        /^Error: スタンドアロン AI の認証に失敗しました。認証情報を確認し、設定を保存し直してください。$/,
       );
       assert.equal(ai.isReady(), false);
       assert.equal(ai.currentSelection().model, '');
-      await assert.rejects(collect(ai.stream(options)), /not ready/);
+      await assert.rejects(collect(ai.stream(options)), /準備ができていません/);
       assert.equal(calls, 1);
       await ai.saveSettings({});
       assert.equal(ai.isReady(), true);
@@ -221,8 +221,8 @@ test('remote rate limits and API failures never reflect raw response text', asyn
         await assert.rejects(
           collect(ai.stream(options)),
           status === 429
-            ? /provider rate limit/
-            : /^Error: Standalone AI request failed\. Check the endpoint and model settings\.$/,
+            ? /レート制限/
+            : /^Error: スタンドアロン AI のリクエストに失敗しました。エンドポイントとモデルの設定を確認してください。$/,
         );
         assert.equal(ai.isReady(), true);
       },
@@ -240,15 +240,15 @@ test('input, empty/nontext output, and response output caps are enforced before/
         { system: 'x'.repeat(32768) },
         { messages: [{ role: 'assistant', content: 'invalid' }] },
       ]) {
-        await assert.rejects(collect(ai.stream({ ...options, ...patch })), /input|limits/);
+        await assert.rejects(collect(ai.stream({ ...options, ...patch })), /入力が無効|上限を超えています/);
       }
-      await assert.rejects(collect(ai.stream(options)), /returned no text/);
+      await assert.rejects(collect(ai.stream(options)), /テキストが返されませんでした/);
     },
     async () => openAiResponse(''),
   );
   await fixture(
     async (ai) => {
-      await assert.rejects(collect(ai.stream(options)), /response exceeds limits/);
+      await assert.rejects(collect(ai.stream(options)), /応答が上限を超えています/);
     },
     async () => openAiResponse('x'.repeat(16385)),
   );
@@ -290,15 +290,15 @@ test('abort, save changes, and dispose cancel in-flight requests; concurrency st
       async (ai) => {
         const controller = new AbortController();
         const outcome = collect(ai.stream({ ...options, signal: controller.signal }));
-        const rejected = assert.rejects(outcome, /cancelled|timed out/);
+        const rejected = assert.rejects(outcome, /キャンセルされたか、タイムアウト|キャンセルされました/);
         await start;
-        await assert.rejects(collect(ai.stream(options)), /busy/);
+        await assert.rejects(collect(ai.stream(options)), /使用中/);
         if (mode === 'abort') controller.abort();
         if (mode === 'save') await ai.saveSettings({ clearKey: true });
         if (mode === 'dispose') ai.dispose();
         await rejected;
         if (mode !== 'abort') assert.equal(ai.isReady(), false);
-        if (mode === 'dispose') await assert.rejects(ai.saveSettings({}), /disposed/);
+        if (mode === 'dispose') await assert.rejects(ai.saveSettings({}), /終了しています/);
       },
       async (_url, init) => {
         started();
@@ -314,7 +314,7 @@ test('wall-clock timeout also bounds a transport ignoring cancellation', async (
   await fixture(
     async (ai) => {
       await ai.saveSettings({ timeoutMs: 1000 });
-      await assert.rejects(collect(ai.stream(options)), /timed out/);
+      await assert.rejects(collect(ai.stream(options)), /タイムアウトしました/);
     },
     async () => await new Promise<Response>(() => {}),
   );
@@ -328,7 +328,7 @@ test('Anthropic protocol uses explicit key, adaptive Opus without sampling, igno
           profilePatch({ protocol: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' }),
         );
         const stream = ai.stream({ ...options, model: 'claude-opus-5-5' });
-        if (refused) await assert.rejects(collect(stream), /could not answer/);
+        if (refused) await assert.rejects(collect(stream), /応答できませんでした/);
         else assert.equal(await collect(stream), 'hello');
       },
       async (url, init) => {
@@ -367,12 +367,12 @@ test('redirects are disabled and unexpected SDK endpoints are rejected; custom A
     calls++;
     return new Response('');
   });
-  await assert.rejects(transport('https://evil.test', {}), /Unexpected/);
+  await assert.rejects(transport('https://evil.test', {}), /想定外/);
   assert.equal(calls, 0);
   await fixture(
     async (ai) => {
       await ai.saveSettings(profilePatch({ protocol: 'anthropic', model: 'custom-claude' }));
-      await assert.rejects(collect(ai.stream({ ...options, model: 'custom-claude' })), /returned no text/);
+      await assert.rejects(collect(ai.stream({ ...options, model: 'custom-claude' })), /テキストが返されませんでした/);
     },
     async (_url, init) => {
       assert.equal(new Headers(init?.headers).has('anthropic-beta'), false);
@@ -390,16 +390,16 @@ test('testConnection checks parameters and reports success or friendly error', a
     async (ai) => {
       assert.deepEqual(await ai.testConnection({ baseUrl: '', model: 'm', apiKey: 'k' }), {
         ok: false,
-        message: '请先填写接口地址（Base URL）',
+        message: '先にエンドポイント（Base URL）を入力してください',
       });
       assert.deepEqual(await ai.testConnection({ baseUrl: 'https://example.test/v1', model: '', apiKey: 'k' }), {
         ok: false,
-        message: '请先填写模型名称',
+        message: '先にモデル名を入力してください',
       });
       await ai.saveSettings({ clearKey: true });
       assert.deepEqual(await ai.testConnection({ baseUrl: 'https://example.test/v1', model: 'm', apiKey: '' }), {
         ok: false,
-        message: '请先填写 API 密钥',
+        message: '先に API キーを入力してください',
       });
       const success = await ai.testConnection({
         protocol: 'openai-compatible',
@@ -408,7 +408,7 @@ test('testConnection checks parameters and reports success or friendly error', a
         apiKey: 'test-key',
       });
       assert.equal(success.ok, true);
-      assert.match(success.message, /连接成功/);
+      assert.match(success.message, /接続に成功しました/);
       assert.equal(success.reply, 'ok');
     },
     async () => {

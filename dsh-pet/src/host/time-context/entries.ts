@@ -1,114 +1,142 @@
 /**
- * 节日与节气表：按优先级排好的条目，以及按日期建好的索引。
+ * 年中行事と季節休みの一覧、および日付から引くための索引。
  *
- * 纯数据与索引构建。
- * 必须始终成立：新条目必须带 ahead/after 范围，否则索引会漏掉它。
+ * 純粋なデータと索引構築のみ。
+ * 不変条件：新しい行事は ahead / span / after の窓を持たせ、索引から漏れないようにします。
  * @module dsh-pet/src/host/time-context/entries
  */
 import { DEFAULT_AFTER, DEFAULT_AHEAD, DEFAULT_SPAN } from './constants.ts';
 
-/** 节日/假期条目的公共字段。 */
+/** 行事・休暇エントリの共通フィールド。 */
 interface EntryBase {
-  /** 正式名：节前/节中/节后措辞用它（「快要过春节了」「还在春节假期里」） */
+  /** 正式名：前日・期間中・終了後の表現に使います（例：「もうすぐお正月です」「まだお正月の期間中です」）。 */
   name: string;
-  /** 当天的口语名：用于「今天是…」；缺省 = 用 name */
+  /** 当日のくだけた呼び名：「今日は…」に使います。省略時は name。 */
   spoken?: string;
   ahead?: number;
   span?: number;
   after?: number;
 }
 
-/** 节日/假期条目（判别联合：公历日 / 农历日 / 除夕 / 假期区间）。 */
+/** 行事・休暇エントリ（判別可能なユニオン：固定日 / 旧暦 / 大みそか / 第 n 曜日 / 期間）。 */
 export type Entry = EntryBase &
   (
     | { kind: 'solar'; key: string }
     | { kind: 'lunar'; key: string }
     | { kind: 'lunarEve' }
+    | { kind: 'nth'; month: number; weekday: number; nth: number }
     | { kind: 'season'; from: string; to: string }
   );
 
 /**
- * 顺序 = 优先级（靠前的先说话）。一天只出一个从句，所以同一天被多个节日/假期覆盖时，谁在数组里
- * 靠前就由谁说；想改优先级就挪那几行，不必动逻辑。几条硬约束：只有当天值得说的小节排在邻座之前
- * 并掐掉回味；除夕、元宵必须排在春节之前；寒暑假排在传统节日之后、纪念日之前——假期里的节日仍由
- * 节日说话，7/1 这类与纪念日撞车的日子则由暑假说话。`ahead / span / after` 缺省 3 / 1 / 3。
+ * 並び順＝優先度（先頭ほど優先）。1 日に返す句は 1 つなので、複数の行事・休暇の窓が重なったときは
+ * 配列で先にあるものが話します。優先度を変えたいときは行の順番を入れ替えるだけです。
+ * 基本の窓は ahead / span / after の既定値 3 / 1 / 3。
  */
 const PRIORITY: readonly Entry[] = [
-  { kind: 'solar', key: '2-14', name: '情人节', after: 0 }, // 不让春节的 3 天前窗吃掉情人节当天
-  { kind: 'solar', key: '12-31', name: '跨年夜', after: 0 }, // 排在元旦前：12/31 说跨年夜，1/1 说元旦
-  { kind: 'solar', key: '4-1', name: '愚人节', after: 0 }, // 排在清明前，否则 4/1 会说「快要过清明节了」
-  { kind: 'solar', key: '5-4', name: '青年节', ahead: 0, after: 0 }, // 排在劳动节前，否则 5/4 被劳动节回味压掉；不留前后窗，免得抢 5/3 的最后一天
+  // 12/31 は「明日からお正月」より大みそか当日を優先します。
+  { kind: 'solar', key: '12-31', name: '大晦日', ahead: 1, after: 0 },
+  // 1/1〜1/3 をひとまとまりのお正月として扱い、元日だけ「元日」と呼びます。
+  { kind: 'solar', key: '1-1', name: 'お正月', spoken: '元日', span: 3, after: 3 },
+  { kind: 'nth', month: 1, weekday: 1, nth: 2, name: '成人の日', after: 0 },
+  // 節分は年によって 2/2〜2/4 に動きますが、ここでは代表日 2/3 を使います。
+  { kind: 'solar', key: '2-3', name: '節分', after: 0 },
+  { kind: 'solar', key: '2-11', name: '建国記念の日', after: 0 },
+  { kind: 'solar', key: '2-14', name: 'バレンタインデー', after: 0 },
+  { kind: 'solar', key: '2-23', name: '天皇誕生日', after: 0 },
+  { kind: 'solar', key: '3-3', name: 'ひな祭り', after: 0 },
+  { kind: 'solar', key: '3-14', name: 'ホワイトデー', after: 0 },
+  // 春分の日は 3/20〜3/21 ごろ。代表日を使います。
+  { kind: 'solar', key: '3-20', name: '春分の日', after: 0 },
+  { kind: 'solar', key: '4-1', name: 'エイプリルフール', after: 0 },
+  { kind: 'solar', key: '4-29', name: '昭和の日', after: 0 },
+  { kind: 'solar', key: '5-3', name: '憲法記念日', after: 0 },
+  { kind: 'solar', key: '5-4', name: 'みどりの日', after: 0 },
+  { kind: 'solar', key: '5-5', name: 'こどもの日', after: 0 },
+  { kind: 'nth', month: 5, weekday: 0, nth: 2, name: '母の日', after: 0 },
+  { kind: 'nth', month: 6, weekday: 0, nth: 3, name: '父の日', after: 0 },
+  { kind: 'solar', key: '7-7', name: '七夕', after: 0 },
+  { kind: 'nth', month: 7, weekday: 1, nth: 3, name: '海の日', after: 0 },
+  { kind: 'solar', key: '8-11', name: '山の日', after: 0 },
+  { kind: 'solar', key: '8-13', name: 'お盆', span: 4, after: 1 },
+  { kind: 'nth', month: 9, weekday: 1, nth: 3, name: '敬老の日', after: 0 },
+  // 秋分の日は 9/22〜9/23 ごろ。代表日を使います。
+  { kind: 'solar', key: '9-23', name: '秋分の日', after: 0 },
+  { kind: 'lunar', key: '8-15', name: '十五夜', spoken: '中秋の名月', after: 2 },
+  { kind: 'nth', month: 10, weekday: 1, nth: 2, name: 'スポーツの日', after: 0 },
+  { kind: 'solar', key: '10-31', name: 'ハロウィン', after: 0 },
+  { kind: 'solar', key: '11-3', name: '文化の日', after: 0 },
+  { kind: 'solar', key: '11-15', name: '七五三', after: 0 },
+  // 勤労感謝の日は直前の七五三（11/15）の余韻と重ならないよう、直前を空けます。
+  { kind: 'solar', key: '11-23', name: '勤労感謝の日' },
+  { kind: 'solar', key: '12-24', name: 'クリスマスイブ', after: 0 },
+  { kind: 'solar', key: '12-25', name: 'クリスマス', after: 2 },
 
-  // ahead:1 → 2/15 起才预热，免得 2/14 就说「快要过除夕了」；after:0 → 2/17 交给春节当天，不说「除夕刚过完」
-  { kind: 'lunarEve', name: '除夕', ahead: 1, after: 0 },
-  { kind: 'lunar', key: '1-15', name: '元宵节' },
-  { kind: 'lunar', key: '1-1', name: '春节', spoken: '大年初一', span: 15 }, // 正月初一 → 正月十五
-
-  { kind: 'lunar', key: '8-15', name: '中秋节', span: 3, after: 2 }, // 中秋假期 3 天；小节过去就过去了
-  { kind: 'solar', key: '10-1', name: '国庆节', span: 7 }, // 国庆假期 7 天
-  { kind: 'solar', key: '1-1', name: '元旦', spoken: '新年第一天', span: 3 }, // 元旦假期 3 天
-  { kind: 'lunar', key: '5-5', name: '端午节', span: 3 },
-  { kind: 'solar', key: '4-4', name: '清明节', span: 3, ahead: 1 }, // 大致 4/4 起 3 天（真日期为节气 4/4 或 4/5）；ahead:1 让出 4/1–4/2 给愚人节
-  { kind: 'solar', key: '5-1', name: '劳动节', span: 3 },
-  { kind: 'solar', key: '6-1', name: '儿童节' },
-
-  { kind: 'lunar', key: '7-7', name: '七夕' },
-  { kind: 'lunar', key: '7-15', name: '中元节' },
-  { kind: 'lunar', key: '2-2', name: '龙抬头' },
-  { kind: 'lunar', key: '9-9', name: '重阳节' },
-  { kind: 'lunar', key: '12-8', name: '腊八节' },
-  { kind: 'lunar', key: '12-23', name: '小年' },
-
-  { kind: 'season', from: '1-20', to: '2-18', name: '寒假' }, // 30 天
-  { kind: 'season', from: '7-1', to: '8-29', name: '暑假' }, // 60 天
-
-  { kind: 'solar', key: '3-8', name: '妇女节' },
-  { kind: 'solar', key: '9-10', name: '教师节' },
-  { kind: 'solar', key: '7-1', name: '建党节' },
-  { kind: 'solar', key: '8-1', name: '建军节' },
-  { kind: 'solar', key: '10-31', name: '万圣夜' },
-  // 平安夜排在圣诞节之前（12/24 说平安夜），after:0 让它别用回味吃掉 12/25 的圣诞节当天
-  { kind: 'solar', key: '12-24', name: '平安夜', after: 0 },
-  { kind: 'solar', key: '12-25', name: '圣诞节' },
+  // 学校の長期休み。個別の行事より優先度を下げ、行事がある日はそちらを話します。
+  { kind: 'season', from: '3-25', to: '4-6', name: '春休み' },
+  { kind: 'season', from: '7-21', to: '8-31', name: '夏休み' },
+  // 年をまたぐ期間（12/24〜翌年 1/7）。
+  { kind: 'season', from: '12-24', to: '1-7', name: '冬休み' },
 ];
 
-/** 带优先级的条目（priority = 在 PRIORITY 里的下标，越小越优先）。 */
+/** 優先度付きエントリ（priority = PRIORITY 内の添字。小さいほど優先）。 */
 export interface RankedEntry {
   entry: Entry;
   priority: number;
 }
 
-/** 公历 / 农历 / 除夕 / 假期区间的索引（模块加载时按 PRIORITY 建一次）。 */
+/** 第 n 曜日エントリの索引要素。 */
+export type RankedNthEntry = RankedEntry & { month: number; weekday: number; nth: number };
+
+/** 固定日 / 旧暦 / 第 n 曜日 / 期間の索引（モジュール読み込み時に PRIORITY から一度だけ構築）。 */
 export const SOLAR_INDEX = new Map<string, RankedEntry>();
 
 export const LUNAR_INDEX = new Map<string, RankedEntry>();
+
+export const NTH_ENTRIES: RankedNthEntry[] = [];
 
 export const SEASON_ENTRIES: Array<RankedEntry & { from: string; to: string }> = [];
 
 export let LUNAR_EVE: RankedEntry | undefined;
 
 PRIORITY.forEach((entry, priority) => {
-  if (entry.kind === 'solar') SOLAR_INDEX.set(entry.key, { entry, priority });
-  else if (entry.kind === 'lunar') LUNAR_INDEX.set(entry.key, { entry, priority });
-  else if (entry.kind === 'lunarEve') LUNAR_EVE = { entry, priority };
-  else SEASON_ENTRIES.push({ entry, priority, from: entry.from, to: entry.to });
+  if (entry.kind === 'nth') {
+    NTH_ENTRIES.push({ entry, priority, month: entry.month, weekday: entry.weekday, nth: entry.nth });
+  } else if (entry.kind === 'season') {
+    SEASON_ENTRIES.push({ entry, priority, from: entry.from, to: entry.to });
+  } else if (entry.kind === 'solar') {
+    SOLAR_INDEX.set(entry.key, { entry, priority });
+  } else if (entry.kind === 'lunar') {
+    LUNAR_INDEX.set(entry.key, { entry, priority });
+  } else {
+    LUNAR_EVE = { entry, priority };
+  }
 });
+// 単日行事より長期休みのほうが優先される日を作るため、季節休みの優先度を単日行事の直前に来るよう調整します。
+const seasonPriorityOffset = SEASON_ENTRIES.length > 0 ? 1 : 0;
+if (seasonPriorityOffset > 0) {
+  for (const item of SEASON_ENTRIES) item.priority = PRIORITY.length + item.priority;
+  for (const item of NTH_ENTRIES) item.priority += seasonPriorityOffset;
+  for (const item of SOLAR_INDEX.values()) item.priority += seasonPriorityOffset;
+  for (const item of LUNAR_INDEX.values()) item.priority += seasonPriorityOffset;
+  if (LUNAR_EVE) LUNAR_EVE.priority += seasonPriorityOffset;
+}
 
-/** 候选从句（连同优先级） */
+/** 候補の句（優先度付き）。 */
 export interface Candidate {
   clause: string;
   priority: number;
 }
 
-/** 农历月日（ICU 换算结果） */
+/** 旧暦の月日（ICU の換算結果）。 */
 export interface LunarParts {
-  /** 农历月：1–12；闰月取负（闰六月 = -6），与平月区分开 */
+  /** 旧暦の月：1–12。閏月は負の値（閏六月 = -6）で平月と区別します。 */
   month: number;
-  /** 农历日：1–30 */
+  /** 旧暦の日：1–30。 */
   day: number;
 }
 
-/** 条目里最长的预热天数与回看距离（长假 15 天 + 回味 3 天），据此决定扫描窗口。 */
+/** エントリ内で最も長い先行日数と振り返り日数（長期休み 15 日＋余韻 3 日）から走査窓を決めます。 */
 const HOLIDAY_ENTRIES = PRIORITY.filter((e) => e.kind !== 'season');
 
 export const MAX_AHEAD = Math.max(...HOLIDAY_ENTRIES.map((e) => e.ahead ?? DEFAULT_AHEAD));

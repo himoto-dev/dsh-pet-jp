@@ -230,7 +230,10 @@ describe('parseCommandCode —— 必填缺失/非法一律抛错（绝不伪造
   });
 
   test('credits 里三个额度字段全缺 → 抛错（否则分母当 0 会算出「已用 100%」）', () => {
-    assert.throws(() => parseCommandCode({ credits: {} }, undefined, { totalCost: 0 }, 'commandcode'), /额度字段/);
+    assert.throws(
+      () => parseCommandCode({ credits: {} }, undefined, { totalCost: 0 }, 'commandcode'),
+      /利用枠フィールド/,
+    );
   });
 
   test('缺少 / 非法 totalCost → 抛错', () => {
@@ -350,7 +353,7 @@ describe('queryBalance —— 网络链路（fetch stub）', () => {
         ok: false,
         provider: 'commandcode',
         reason: 'fetch-error',
-        message: 'commandcode /alpha/whoami HTTP 401',
+        message: 'commandcode /alpha/whoami が HTTP 401 を返しました',
       });
     } finally {
       stub.restore();
@@ -364,7 +367,7 @@ describe('queryBalance —— 网络链路（fetch stub）', () => {
         ok: false,
         provider: 'commandcode',
         reason: 'credential-missing',
-        message: '缺少凭证 COMMANDCODE_API_KEY',
+        message: '認証情報がありません: COMMANDCODE_API_KEY',
       });
       assert.deepEqual(stub.calls, []);
     } finally {
@@ -507,20 +510,20 @@ describe('deepseek-account —— DSH 账号路由（走账号服务，不是 HT
   });
 
   test('null（未登录）/ failed（查询失败）/ 空钱包 → 一律抛错，绝不伪造 0 余额', () => {
-    assert.throws(() => parseAccountBalance(null, 'deepseek-account'), /未登录/);
-    assert.throws(() => parseAccountBalance(undefined, 'deepseek-account'), /未登录/);
-    assert.throws(() => parseAccountBalance({ status: 'failed' }, 'deepseek-account'), /查询失败/);
+    assert.throws(() => parseAccountBalance(null, 'deepseek-account'), /ログインしていません/);
+    assert.throws(() => parseAccountBalance(undefined, 'deepseek-account'), /ログインしていません/);
+    assert.throws(() => parseAccountBalance({ status: 'failed' }, 'deepseek-account'), /取得に失敗しました/);
     assert.throws(
       () => parseAccountBalance({ status: 'ready', value: [], bonusWallets: [] }, 'deepseek-account'),
-      /没有充值钱包/,
+      /チャージ残高がありません/,
     );
     assert.throws(
       () => parseAccountBalance({ status: 'ready', value: [{ currency: 'CNY', balance: '' }] }, 'deepseek-account'),
-      /非法|balance/,
+      /不正|balance/,
     );
     assert.throws(
       () => parseAccountBalance({ status: 'ready', value: [{ currency: 'CNY', balance: 'abc' }] }, 'deepseek-account'),
-      /非法/,
+      /不正/,
     );
   });
 
@@ -554,7 +557,7 @@ describe('deepseek-account —— DSH 账号路由（走账号服务，不是 HT
       ok: false,
       provider: 'deepseek-account',
       reason: 'credential-missing',
-      message: '缺少账号服务（deepseek-account）',
+      message: 'アカウントサービスがありません（deepseek-account）',
     });
   });
 
@@ -611,7 +614,7 @@ describe('注册表 —— 第三方 provider（register / list / resolve）', (
   });
 
   test('内置 id 已被占用 → 第三方注册同一个 id 被拒（内置先登记，没有特权分支）', () => {
-    assert.throws(() => registerBalanceProvider(plugin('deepseek-official')), /已被注册/);
+    assert.throws(() => registerBalanceProvider(plugin('deepseek-official')), /すでに登録されています/);
   });
 
   test('定义不合法 → TypeError：缺 name、id 非 kebab-case、缺 fetch', () => {
@@ -623,7 +626,7 @@ describe('注册表 —— 第三方 provider（register / list / resolve）', (
         } as never),
       /name/,
     );
-    assert.throws(() => registerBalanceProvider({ ...plugin('Plugin-X') }), /kebab-case/);
+    assert.throws(() => registerBalanceProvider({ ...plugin('Plugin-X') }), /ケバブケース/);
     assert.throws(() => registerBalanceProvider({ id: 'plugin-y', name: '有名字' } as never), /fetch/);
   });
 
@@ -641,7 +644,7 @@ describe('注册表 —— 第三方 provider（register / list / resolve）', (
   test('重复注册同一个 id → 抛错（不静默覆盖）', () => {
     const dispose = registerBalanceProvider(plugin('plugin-b'));
     try {
-      assert.throws(() => registerBalanceProvider(plugin('plugin-b')), /已被注册/);
+      assert.throws(() => registerBalanceProvider(plugin('plugin-b')), /すでに登録されています/);
     } finally {
       dispose();
     }
@@ -742,7 +745,7 @@ describe('注册表 —— 第三方 provider（register / list / resolve）', (
         ok: false,
         provider: 'plugin-account',
         reason: 'credential-missing',
-        message: '缺少账号服务（plugin-account）',
+        message: 'アカウントサービスがありません（plugin-account）',
       });
     } finally {
       dispose();

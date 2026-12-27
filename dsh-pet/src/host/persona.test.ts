@@ -1,153 +1,169 @@
 /**
- * 人设拼装单元测试：钉住碎碎念/对话共用 system 的分段结构（人设 + 名字声明 + 时间背景 + 可选的历史说明）。
+ * ペルソナ組み立ての単体テスト：ひとりごと／チャット共用 system の段落構造（ペルソナ＋名前宣言＋時間背景＋任意の履歴説明）を固定します。
  *
- * 为什么单测这个：拼装以前内联在 host/index.ts 的 petSystemPrompt 里（需要起宿主才能跑），
- * 于是「实例级人设回落」「名字永远追加」「时间每次现算」这三条只能靠人工试。抽成纯函数后
- * 在 node:test 里直接钉死；以后改拼装（比如再加一段）也会在这里先红。
+ * なぜ単体テストするか：以前は host/index.ts の petSystemPrompt に内蔵され（ホストを起動しないと動かせない）、
+ * 「インスタンスのペルソナ優先」「名前を常に追加」「時刻を毎回計算」の 3 条件を手で確かめるしかありませんでした。
+ * 純関数に切り出した今は node:test で固定し、組み立てを変えたとき最初にここが赤くなります。
  *
- * 跑法：node --experimental-strip-types --test src/host/persona.test.ts
+ * 実行：node --experimental-strip-types --test src/host/persona.test.ts
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { composeSystemPrompt, petPersona } from './persona.ts';
 
-/** 固定时刻：2026-10-21（星期三）14:15，无节日窗口——时间行稳定可断言 */
+/** 固定時刻：2026-10-21（水）14:15、行事の窓外で時間行が安定して断言できる */
 const NOW = new Date(2026, 9, 21, 14, 15);
 
-describe('petPersona —— 实例级 → 条目级 → 空', () => {
-  test('实例写了 → 用实例的（完全取代条目，不拼接）', () => {
-    const conf = { whisperPrompt: '条目人设' };
-    assert.equal(petPersona(conf, { whisperPrompt: '实例人设' }), '实例人设');
+describe('petPersona —— インスタンス → エントリ → 空', () => {
+  test('インスタンスにある → インスタンスのを使う（エントリを完全に置換、結合しない）', () => {
+    const conf = { whisperPrompt: 'エントリのペルソナ' };
+    assert.equal(petPersona(conf, { whisperPrompt: 'インスタンスのペルソナ' }), 'インスタンスのペルソナ');
   });
 
-  test('实例没写 → 回落所属条目人设', () => {
-    assert.equal(petPersona({ whisperPrompt: '条目人设' }, {}), '条目人设');
+  test('インスタンスになければ所属エントリのペルソナへ戻る', () => {
+    assert.equal(petPersona({ whisperPrompt: 'エントリのペルソナ' }, {}), 'エントリのペルソナ');
   });
 
-  test('实例写了空串 / 纯空白 → 视为没写，回落条目', () => {
-    const conf = { whisperPrompt: '条目人设' };
-    assert.equal(petPersona(conf, { whisperPrompt: '' }), '条目人设');
-    assert.equal(petPersona(conf, { whisperPrompt: '  \n\t ' }), '条目人设');
+  test('インスタンスが空文字／空白だけ → 未記述扱いでエントリへ戻る', () => {
+    const conf = { whisperPrompt: 'エントリのペルソナ' };
+    assert.equal(petPersona(conf, { whisperPrompt: '' }), 'エントリのペルソナ');
+    assert.equal(petPersona(conf, { whisperPrompt: '  \n\t ' }), 'エントリのペルソナ');
   });
 
-  test('实例写了非字符串（数字/对象/数组）→ 视为没写，回落条目', () => {
-    const conf = { whisperPrompt: '条目人设' };
+  test('インスタンスが文字列以外（数値／オブジェクト／配列）→ 未記述扱い', () => {
+    const conf = { whisperPrompt: 'エントリのペルソナ' };
     for (const bad of [42, { a: 1 }, ['x'], true, null]) {
-      assert.equal(petPersona(conf, { whisperPrompt: bad }), '条目人设', `${JSON.stringify(bad)} 应被忽略`);
+      assert.equal(
+        petPersona(conf, { whisperPrompt: bad }),
+        'エントリのペルソナ',
+        `${JSON.stringify(bad)} は無視されるべき`,
+      );
     }
   });
 
-  test('两级都没有 / 条目也非法 → 空串（拼装层按"没有人设"处理）', () => {
+  test('どちらもなし／エントリも不正 → 空文字列（組み立て側は「ペルソナなし」と扱う）', () => {
     assert.equal(petPersona({}, {}), '');
     assert.equal(petPersona({ whisperPrompt: 42 }, {}), '');
     assert.equal(petPersona({ whisperPrompt: '' }, {}), '');
   });
 });
 
-describe('composeSystemPrompt —— 分段拼装', () => {
-  test('人设 + 名字 + 时间：顺序固定，行间单个换行', () => {
-    const out = composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: NOW });
+describe('composeSystemPrompt —— 段落の組み立て', () => {
+  test('ペルソナ＋名前＋時間：順序固定、行間は改行 1 つ', () => {
+    const out = composeSystemPrompt({ prompt: 'あなたはメイドさん', name: 'アオ', id: 'main', now: NOW });
     const lines = out.split('\n');
-    assert.equal(lines[0], '你是小女仆');
-    assert.equal(lines[1], '你的名字是“蓝毛”。');
-    assert.ok(lines[2].startsWith('【当下】现在是2026年10月21日星期三 14:15，下午，工作日'), '第三行必须是时间背景');
-    assert.equal(lines.length, 3, '不带历史说明时不多不少三段');
-  });
-
-  test('historyTimes → 末尾追加【历史】段，仍在时间背景之后', () => {
-    const out = composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: NOW, historyTimes: true });
-    const lines = out.split('\n');
-    assert.equal(lines.length, 4, '带历史说明时是四段');
+    assert.equal(lines[0], 'あなたはメイドさん');
+    assert.equal(lines[1], 'あなたの名前は「アオ」です。');
     assert.ok(
-      lines[3].startsWith('【历史】对话记录里，主人的话前面标着 [月日 时:分]'),
-      `第四行必须是【历史】：${lines[3]}`,
+      lines[2].startsWith('【現在】今は2026年10月21日水曜日 14:15、午後、平日'),
+      '3 行目は時間背景でなければならない',
     );
-    assert.ok(lines[3].includes('不要写时间'), '必须明确禁止在回复正文里写时间');
+    assert.equal(lines.length, 3, '履歴説明なしならちょうど 3 段落');
   });
 
-  test('historyTimes 但时间非法 → 【历史】也不加（它整句在引用“现在”）', () => {
+  test('historyTimes → 末尾に【履歴】段落を追加、時間背景の後ろ', () => {
+    const out = composeSystemPrompt({
+      prompt: 'あなたはメイドさん',
+      name: 'アオ',
+      id: 'main',
+      now: NOW,
+      historyTimes: true,
+    });
+    const lines = out.split('\n');
+    assert.equal(lines.length, 4, '履歴説明ありなら 4 段落');
+    assert.ok(
+      lines[3].startsWith('【履歴】会話ログでは、ユーザーの発言の前に [月日 時:分]'),
+      `4 行目は【履歴】：${lines[3]}`,
+    );
+    assert.ok(lines[3].includes('時刻を書いたり'), '返信本文に時刻を書かないよう明示する必要があります');
+  });
+
+  test('historyTimes だが時間が不正 → 【履歴】も付けない（「現在」を参照する文だから）', () => {
     const out = composeSystemPrompt({
       prompt: '',
-      name: '蓝毛',
+      name: 'アオ',
       id: 'main',
       now: new Date('nope'),
       historyTimes: true,
     });
-    assert.equal(out, '你的名字是“蓝毛”。');
+    assert.equal(out, 'あなたの名前は「アオ」です。');
   });
 
-  test('historyTimes 缺省 / false → 不出现【历史】（碎碎念没有历史）', () => {
+  test('historyTimes 省略／false → 【履歴】は出ない（ひとりごとには履歴がない）', () => {
     for (const parts of [{}, { historyTimes: false }]) {
-      const out = composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: NOW, ...parts });
-      assert.ok(!out.includes('【历史】'));
+      const out = composeSystemPrompt({ prompt: 'あなたはメイドさん', name: 'アオ', id: 'main', now: NOW, ...parts });
+      assert.ok(!out.includes('【履歴】'));
     }
   });
 
-  test('没有人设 → 不以换行开头（只有名字 + 时间）', () => {
-    const out = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: NOW });
-    assert.ok(out.startsWith('你的名字是“蓝毛”。'), `实际开头：${JSON.stringify(out.slice(0, 12))}`);
-    assert.equal(out.split('\n')[0], '你的名字是“蓝毛”。');
+  test('ペルソナなし → 先頭に改行を残さない（名前＋時間のみ）', () => {
+    const out = composeSystemPrompt({ prompt: '', name: 'アオ', id: 'main', now: NOW });
+    assert.ok(out.startsWith('あなたの名前は「アオ」です。'), `実際の先頭：${JSON.stringify(out.slice(0, 20))}`);
+    assert.equal(out.split('\n')[0], 'あなたの名前は「アオ」です。');
   });
 
-  test('name 为空 → 用 id（与 mergePet「缺 name 按 id 处理」同一语义）', () => {
+  test('name が空 → id を使う（mergePet の「name 欠落は id 扱い」と同じ意味）', () => {
     const out = composeSystemPrompt({ prompt: '', name: '', id: 'pet-7', now: NOW });
-    assert.ok(out.startsWith('你的名字是“pet-7”。'));
+    assert.ok(out.startsWith('あなたの名前は「pet-7」です。'));
   });
 
-  test('name 与 id 都空 → 整段名字声明省略（不留空行、不留空引号）', () => {
-    const out = composeSystemPrompt({ prompt: '你是小女仆', name: '', id: '', now: NOW });
-    assert.ok(out.startsWith('你是小女仆\n【当下】'), `实际：${JSON.stringify(out.slice(0, 20))}`);
-    assert.ok(!out.includes('你的名字是'));
-    assert.ok(!out.includes('“”'));
+  test('name も id も空 → 名前宣言を省略（空行も空の引用符も残さない）', () => {
+    const out = composeSystemPrompt({ prompt: 'あなたはメイドさん', name: '', id: '', now: NOW });
+    assert.ok(out.startsWith('あなたはメイドさん\n【現在】'), `実際：${JSON.stringify(out.slice(0, 30))}`);
+    assert.ok(!out.includes('あなたの名前は'));
+    assert.ok(!out.includes('「」'));
   });
 
-  test('时间非法（NaN）→ 整行不加，且不留尾部换行', () => {
-    const out = composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: new Date('nope') });
-    assert.equal(out, '你是小女仆\n你的名字是“蓝毛”。');
+  test('時間が不正（NaN）→ 行を足さず、末尾の改行も残さない', () => {
+    const out = composeSystemPrompt({ prompt: 'あなたはメイドさん', name: 'アオ', id: 'main', now: new Date('nope') });
+    assert.equal(out, 'あなたはメイドさん\nあなたの名前は「アオ」です。');
   });
 
-  test('多行人设原样保留（不压平、不截断）', () => {
-    const prompt = '第一行\n第二行\n第三行';
-    const out = composeSystemPrompt({ prompt, name: '蓝毛', id: 'main', now: new Date('nope') });
-    assert.equal(out, prompt + '\n你的名字是“蓝毛”。');
+  test('複数行のペルソナをそのまま保持（平坦化・切り詰めしない）', () => {
+    const prompt = '1 行目\n2 行目\n3 行目';
+    const out = composeSystemPrompt({ prompt, name: 'アオ', id: 'main', now: new Date('nope') });
+    assert.equal(out, prompt + '\nあなたの名前は「アオ」です。');
   });
 
-  test('时间背景每次现算：同一秒之外的两个时刻产出不同的时间行', () => {
-    const a = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: new Date(2026, 9, 21, 9, 0) });
-    const b = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: new Date(2026, 9, 21, 21, 0) });
-    assert.match(a, /上午/);
-    assert.match(b, /晚上/);
+  test('時間背景は毎回計算：別時刻なら違う時間行になる', () => {
+    const a = composeSystemPrompt({ prompt: '', name: 'アオ', id: 'main', now: new Date(2026, 9, 21, 9, 0) });
+    const b = composeSystemPrompt({ prompt: '', name: 'アオ', id: 'main', now: new Date(2026, 9, 21, 21, 0) });
+    assert.match(a, /午前/);
+    assert.match(b, /夜/);
     assert.notEqual(a, b);
   });
 });
 
-describe('composeSystemPrompt —— 环境段（城市与天气）', () => {
-  test('env 透传到时间行：地点与天气都出现', () => {
+describe('composeSystemPrompt —— 環境段落（都市と天気）', () => {
+  test('env は時間行へ透過：場所と天気が両方出る', () => {
     const out = composeSystemPrompt({
       prompt: '',
-      name: '蓝毛',
+      name: 'アオ',
       id: 'main',
       now: NOW,
       env: {
-        region: '江西省',
-        city: '南昌市',
-        weather: { summary: '阴', temperatureC: 13.1, apparentC: 12.9, humidityPercent: 84, windKph: 2 },
+        region: '東京都',
+        city: '新宿区',
+        weather: { summary: 'くもり', temperatureC: 13.1, apparentC: 12.9, humidityPercent: 84, windKph: 2 },
       },
     });
-    assert.ok(out.includes('你在江西省南昌市（按网络粗估，不一定准）'), `实际：${out}`);
-    assert.ok(out.includes('外面阴，气温 13.1°C'));
+    assert.ok(
+      out.includes('あなたは東京都新宿区にいる（ネットワークからのおおまかな推定なので、正確とは限らない）'),
+      `実際：${out}`,
+    );
+    assert.ok(out.includes('外はくもり、気温 13.1°C'));
   });
 
-  test('只有城市：给出“没查到”的交代，不写任何温度', () => {
-    const out = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: NOW, env: { city: '南昌市' } });
-    assert.ok(out.includes('外面的天气这次没查到'));
-    assert.ok(!out.includes('气温'), '没有数据时不该出现气温');
+  test('都市だけ：取得できなかったと添え、気温は書かない', () => {
+    const out = composeSystemPrompt({ prompt: '', name: 'アオ', id: 'main', now: NOW, env: { city: '大阪市' } });
+    assert.ok(out.includes('外の天気は今回取得できなかった'));
+    assert.ok(!out.includes('気温'), 'データがないときは気温を出さない');
   });
 
-  test('不传 env：与加入环境前的输出一致（地点与天气都不出现）', () => {
-    const out = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: NOW });
-    assert.ok(!out.includes('你在'));
-    assert.ok(!out.includes('外面'));
+  test('env なし：環境追加前と同じ出力（場所も天気も出ない）', () => {
+    const out = composeSystemPrompt({ prompt: '', name: 'アオ', id: 'main', now: NOW });
+    assert.ok(!out.includes('あなたは'));
+    assert.ok(!out.includes('外は'));
   });
 });

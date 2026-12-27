@@ -13,14 +13,16 @@ const PAGE_LIMIT = 1000;
 
 /** 失败分类对应的可操作说明；响应正文与密钥一律不进文案。 */
 const FAILURE_TEXT: Record<string, string | undefined> = {
-  input: '请先填写接口地址与 API 密钥',
-  auth: '身份验证失败 (HTTP 401/403)：请检查 API 密钥是否正确',
-  'rate-limit': '请求受限或配额超限 (HTTP 429)：请检查账户余额或调用频率',
-  'not-found': '该地址下没有模型列表 (HTTP 404)：请检查地址是否以 /v1 结尾',
-  contract: '端点返回的不是模型列表：请确认协议选择与服务商一致',
-  timeout: '连接超时（10 秒未响应）：请检查网络连通性或服务器状态',
-  network: '无法连接到目标服务器：请检查地址与端口是否正确',
-  http: '接口返回了错误状态：请检查地址与凭据',
+  input: '先にエンドポイントと API キーを入力してください',
+  auth: '認証に失敗しました（HTTP 401/403）：API キーが正しいか確認してください',
+  'rate-limit':
+    'リクエストが制限されたか、利用枠を超えました（HTTP 429）：アカウントの残高や呼び出し頻度を確認してください',
+  'not-found': 'このアドレスにモデル一覧がありません（HTTP 404）：アドレスが /v1 で終わっているか確認してください',
+  contract:
+    'エンドポイントがモデル一覧を返していません：プロトコルの選択がプロバイダーと一致しているか確認してください',
+  timeout: '接続がタイムアウトしました（10 秒間応答なし）：ネットワークの疎通状態やサーバーの状態を確認してください',
+  network: '対象のサーバーに接続できません：アドレスとポートが正しいか確認してください',
+  http: 'API がエラー状態を返しました：アドレスと認証情報を確認してください',
 };
 
 /** 判定一个值是不是普通对象。 */
@@ -128,7 +130,11 @@ async function requestList(
   } catch {
     return failure('contract');
   }
-  if (text.length > MAX_DISCOVERY_BYTES) return failure('contract', '端点返回的模型列表过大，请改用支持分页的地址');
+  if (text.length > MAX_DISCOVERY_BYTES)
+    return failure(
+      'contract',
+      'エンドポイントから返されたモデル一覧が大きすぎます。ページネーションに対応したアドレスを使用してください',
+    );
   let payload: unknown;
   try {
     payload = JSON.parse(text);
@@ -155,10 +161,14 @@ export async function discoverModels(
     input.protocol === 'anthropic' || input.protocol === 'openai-compatible' ? input.protocol : current.protocol;
   const rawBase = (input.baseUrl !== undefined ? input.baseUrl : current.baseUrl).trim();
   const apiKey = (input.apiKey !== undefined && input.apiKey !== '' ? input.apiKey : current.apiKey).trim();
-  if (rawBase === '') return failure('input', '请先填写接口地址（Base URL）');
-  if (apiKey === '') return failure('input', '请先填写 API 密钥');
+  if (rawBase === '') return failure('input', '先にエンドポイント（Base URL）を入力してください');
+  if (apiKey === '') return failure('input', '先に API キーを入力してください');
   const base = parseEndpoint(rawBase);
-  if (base === undefined) return failure('input', '接口地址必须是 HTTP(S) 地址，且不能含账号、查询参数或片段');
+  if (base === undefined)
+    return failure(
+      'input',
+      'エンドポイントは HTTP(S) の URL で指定し、ユーザー名・クエリパラメーター・フラグメントを含めないでください',
+    );
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);

@@ -1,11 +1,11 @@
 /**
- * 内置长期记忆实现：把本机 PowerContext 服务接到 {@link ChatMemoryProvider} 契约上。
+ * 内蔵の長期記憶実装：この PC の PowerContext サービスを {@link ChatMemoryProvider} 契約に接続します。
  *
- * 召回：探到 scope → 可选地把这句话连同最近两轮改写成检索查询 → 并行检索主题记忆与原子记忆 → 分层拼成证据块前插到 userText。
- * 每步失败只放弃这一步：探测与检索失败整轮不介入，改写失败退回原句，任何情况都不阻塞对话。
- * 两层都要查：主题记忆是服务端把多轮对话沉淀成的摘要（「姐姐会缝扣子」这类关系事实只在这里），
- * 原子记忆是逐条偏好与事实（「红烧肉放两颗冰糖」这类细节只在这里），少查一层就会答不出其中一类。
- * 配置只经装配层注入的 getter 读，本模块不碰文件、不持有进程级状态（scope 缓存闭在实例里）。
+ * 想起：scope を探す → 任意でこの発言を直近 2 ラウンドと一緒に検索クエリへ書き換える → トピック記憶と原子記憶を並行検索 → 層別に証拠ブロックへまとめ userText の前に差し込む。
+ * 各段は失敗した段だけを諦めます：scope 探索と検索が失敗すればそのターンは介入せず、書き換えが失敗すれば元の発言に戻り、どの場合も会話を止めません。
+ * 両層を引く必要があります：トピック記憶はサーバーが複数ターンから蒸留した要約（「姉はボタン付けができる」のような関係事実はここにだけ）、
+ * 原子記憶は 1 件ごとの好みと事実（「豚の角煮には氷砂糖を 2 粒」のような細部はここにだけ）で、片方を引かないともう片方を答えられません。
+ * 設定は組み立て層が注入する getter 経由でのみ読み、本モジュールはファイルを触らずプロセス状態も持ちません（scope キャッシュはインスタンス内に閉じます）。
  * @module dsh-pet/src/host/memory/powercontext
  */
 import {
@@ -20,88 +20,90 @@ import {
 import { defaultLog } from '../log-file.ts';
 import { POWERCONTEXT_MEMORY_ID } from '../../shared/memory.ts';
 
-/** scope 标题：一只宠物实例一个 scope，记忆不跨宠物串。 */
+/** scope のタイトル：ペットインスタンス 1 つにつき 1 scope、記憶はペットをまたはしりません。 */
 const scopeTitleOf = (petId: string): string => 'dsh-pet:' + petId;
-/** scope 摘要：服务端建 scope 时必填（1–2000 字）。 */
-const scopeSummaryOf = (petId: string): string => '桌面宠物 ' + petId + ' 的对话记忆，由插件自动创建。';
-/** scope 的幂等键：一只宠物一份，重复创建只会得到同一个；换掉它会多出一个删不掉的 scope。 */
+/** scope の要約：サーバーが scope を作るとき必須（1–2000 文字）。 */
+const scopeSummaryOf = (petId: string): string =>
+  'デスクトップペット ' + petId + ' の会話記憶。プラグインが自動作成しました。';
+/** scope の冪等キー：ペット 1 匹につき 1 つ。繰り返し作っても同じものになります。変えると削除できない scope が増えます。 */
 const scopeKeyOf = (petId: string): string => 'dsh-pet:' + petId + ':v1';
 
-/** 本机 CRUD 请求的超时（ms）：探 scope、建 scope、写证据都不跑模型，慢就是服务端出问题了。 */
+/** ローカル CRUD リクエストのタイムアウト（ms）：scope 探索、作成、証拠書き込みはモデルを走らせないので、遅いのはサーバー側の問題です。 */
 const CRUD_TIMEOUT_MS = 1_000;
-/** 检索请求的超时（ms）：hybrid 要现场调一次远程 embedding 模型，比 CRUD 慢一个量级。 */
+/** 検索リクエストのタイムアウト（ms）：hybrid はリモート embedding モデルを都度呼ぶため CRUD より 1 桁遅いです。 */
 const SEARCH_TIMEOUT_MS = 5_000;
-/** 改写查询的预算（ms）：超时就用原句查，宁可查得糙也不拖住对话。 */
+/** クエリ書き換えの予算（ms）：時間切れなら元の発言で検索し、粗くても会話を止めないようにします。 */
 const REWRITE_BUDGET_MS = 800;
-/** 召回总预算（ms）：改写预算 + 检索超时 + 余量，core 按这个值掐整轮。 */
+/** 想起の総予算（ms）：書き換え予算＋検索タイムアウト＋余裕。コアはこの値でターン全体を打ち切ります。 */
 const RECALL_TIMEOUT_MS = 6_000;
-/** 改写查询时带上的历史轮数（1 轮 = 1 问 1 答）：只用来还原「它」「那家」这类指代。 */
+/** クエリ書き換えに添える履歴ラウンド数（1 ラウンド = 1 問 1 答）：「それ」「あの店」などの指示語を戻すためだけに使います。 */
 const REWRITE_HISTORY_ROUNDS = 2;
-/** 原子记忆检索条数：三条足够，再多只是把无关内容塞进上下文。 */
+/** 原子記憶の検索件数：3 件で十分。増やすと無関係な内容をコンテキストに入れるだけです。 */
 const RECALL_LIMIT = 3;
-/** 主题记忆检索条数：一条主题就是整段对话的摘要，比原子记忆长得多，两条已能占满半个证据块。 */
+/** トピック記憶の検索件数：1 トピックが会話全体の要約で原子記憶よりずっと長く、2 件で証拠ブロックの半分を占めます。 */
 const TOPIC_RECALL_LIMIT = 2;
-/** 查询串的字节上限：服务端收 8192，留一半余量给中文。 */
+/** クエリ文字列のバイト上限：サーバーは 8192 まで受け付け、日本語・中国語の文字に半分の余裕を残します。 */
 const QUERY_BYTES = 4_096;
-/** 证据块的总字节上限：超了从尾部丢句子，越靠后的命中分越低。 */
+/** 証拠ブロックの総バイト上限：超えたら末尾から文を捨てます。後ろほどスコアが低いためです。 */
 const EVIDENCE_BYTES = 3_072;
-/** 证据块的表头：明确告诉模型这是检索到的旧信息，冲突时以用户当次输入为准。 */
-const EVIDENCE_HEADER = '以下是从长期记忆里检索到的相关信息，供你参考；与用户这次说的话冲突时，以用户为准：';
-/** 证据块的分层标题：先给概括再给细节，模型更容易把原子条目挂到对的关系上。 */
-const TOPIC_SECTION = '[主题记忆]';
-const ATOM_SECTION = '[原子记忆]';
+/** 証拠ブロックの見出し：長期記憶から引いた古い情報だと明示し、今回のユーザー発言と衝突したら発言を優先するよう伝えます。 */
+const EVIDENCE_HEADER =
+  '以下は長期記憶から検索した関連情報で、参考用です。今回のユーザーの発言と食い違う場合は、ユーザーの発言を優先してください：';
+/** 証拠ブロックの層別見出し：概括を先に、細部を後にすると、モデルが原子項目を正しい関係へ結び付けやすくなります。 */
+const TOPIC_SECTION = '[トピック記憶]';
+const ATOM_SECTION = '[原子記憶]';
 
-/** 一次改写的输入。 */
+/** 1 回の書き換えの入力。 */
 export interface RewriteInput {
-  /** 用户这一句话。 */
+  /** ユーザーのこの一言。 */
   readonly userText: string;
-  /** 最近 {@link REWRITE_HISTORY_ROUNDS} 轮的原文（按时间正序）；没有历史时为空。 */
+  /** 直近 {@link REWRITE_HISTORY_ROUNDS} ラウンドの原文（時系列順）。履歴がなければ空。 */
   readonly history: readonly ChatTurn[];
 }
 
-/** 装配层注入的依赖：配置读取与可选的查询改写。 */
+/** 組み立て層が注入する依存：設定読み込みと任意のクエリ書き換え。 */
 export interface PowerContextDeps {
-  /** 服务根地址；空串 = 没配，整轮不介入。 */
+  /** サービスのルート URL。空文字列なら未設定で、そのターンは介入しません。 */
   readonly endpoint: () => string;
-  /** Bearer 令牌；空串 = 不带鉴权头（服务端没开认证时）。只驻内存，禁止进日志。 */
+  /** Bearer トークン。空文字列なら認証ヘッダーなし（サーバーが認証なしのとき）。メモリのみに置き、ログへ出しません。 */
   readonly token: () => string;
-  /** 把这句话连同最近两轮改写成检索查询；缺省或返回 undefined 时用原句。 */
+  /** この発言を直近 2 ラウンドと一緒に検索クエリへ書き換えます。省略や undefined のときは元の発言を使います。 */
   readonly rewrite?: (input: RewriteInput) => Promise<string | undefined>;
 }
 
-/** 检索命中里本模块真正用到的两个字段。 */
+/** 検索ヒットのうち本モジュールが実際に使う 2 フィールド。 */
 interface MemoryHit {
   readonly kind: string;
   readonly text: string;
 }
 
-/** 主题记忆命中：服务端只给标题与摘要，本模块用这两段拼一行证据。 */
+/** トピック記憶のヒット：サーバーはタイトルと要約だけを返し、本モジュールがそれを 1 行の証拠にします。 */
 interface TopicHit {
   readonly title: string;
   readonly summary: string;
 }
 
-/** 一次召回的两层结果；`undefined` 表示该层失败，空数组表示查到了但没有命中。 */
+/** 1 回の想起の 2 層結果。`undefined` はその層が失敗、空配列は検索できたがヒットなし。 */
 interface RecallLayers {
   readonly topics: readonly TopicHit[] | undefined;
   readonly atoms: readonly MemoryHit[] | undefined;
 }
 
 /**
- * 造 PowerContext 记忆实现。
+ * PowerContext の記憶実装を作ります。
  *
- * @param deps - 地址与令牌的读取口，外加可选的查询改写。
- * @returns 注册表认得的内置实现。
+ * @param deps - アドレスとトークンの読み込み口、および任意のクエリ書き換え。
+ * @returns レジストリが扱える内蔵実装。
  */
 export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProvider {
-  /** 已探测到的 scope：一只宠物一份，键里带上地址——换了服务器不能继续往旧 scope 写。 */
+  /** 探索済みの scope：ペット 1 匹につき 1 つ。キーにアドレスを含め、サーバーを変えたら古い scope へ書き続けないようにします。 */
   const scopes = new Map<string, string>();
 
   /**
-   * 取某只宠物的 scope id：先按标题查，没有才创建。
+   * あるペットの scope id を取得：まずタイトルで検索し、なければ作ります。
    *
-   * 不用「幂等 POST 兜底创建」：那条路对已存在的 scope 会返回 409，语义不明确；
-   * 查询 + 创建虽然多一次往返，但「检测」与「创建」各自的结果都确定。
+   * 「冪等 POST での作成フォールバック」は使いません。既存 scope には 409 を返し意味が曖昧だからです。
+   * 検索＋作成は 1 往復増えますが、「検出」と「作成」の結果がそれぞれ確定します。
    */
   const ensureScope = async (petId: string): Promise<string | undefined> => {
     const endpoint = deps.endpoint().trim();
@@ -117,7 +119,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     });
     const items = (page as { items?: unknown } | undefined)?.items;
     if (!Array.isArray(items)) return undefined;
-    // 服务端的 query 是模糊匹配，可能连 "dsh-pet:pet-20" 一起返回，所以按标题精确比对
+    // サーバーの query はあいまい一致なので "dsh-pet:pet-20" も返ることがあり、タイトルで厳密に照合します
     const found = items.find((item) => (item as { title?: unknown }).title === title);
     const known = (found as { scope_id?: unknown } | undefined)?.scope_id;
     if (typeof known === 'string' && known !== '') {
@@ -140,7 +142,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     return id;
   };
 
-  /** 查询串：改写优先（带最近两轮还原指代），没有就用原话；按字节截断，服务端限 8192。 */
+  /** クエリ文字列：書き換え優先（直近 2 ラウンドで指示語を戻す）、なければ元の発言。バイトで切り詰め、サーバー上限は 8192 です。 */
   const buildQuery = async (req: RecallRequest): Promise<string> => {
     const rewritten = await rewriteWithin(deps.rewrite, {
       userText: req.userText,
@@ -154,7 +156,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     if (scopeId === undefined) return undefined;
     const query = await buildQuery(req);
     if (query === '') return undefined;
-    // 两层并行：总耗时取较慢的那一路，不让一层慢拖成两层的和。
+    // 2 層を並行：総時間は遅いほうに合わせ、片方の遅さが両方の和にならないようにします。
     const [topics, atoms] = await Promise.all([searchTopics(deps, scopeId, query), search(deps, scopeId, query)]);
     const evidence = formatEvidence({ topics, atoms });
     if (evidence === '') {
@@ -167,16 +169,16 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
   const capture = async (turn: CaptureTurn): Promise<void> => {
     const scopeId = await ensureScope(turn.petId);
     if (scopeId === undefined) return;
-    // 写的是 CaptureContentSourceRequest（202 受理，抽取在服务端后台跑）。
-    // source_id 只带轮次时间戳：唯一性按 (scope, source_id) 算，而 scope 已是「一只宠物一个」，重试仍得同一个 id。
-    // 注意不能走 /v1/scopes/{id}/sources——那条路收的是 CreateSourceRequest，不认 scope_id 与 source_id。
+    // 書くのは CaptureContentSourceRequest（202 受理、抽出はサーバー側でバックグラウンド実行）。
+    // source_id はターンのタイムスタンプだけ：一意性は (scope, source_id) で計算され、scope は「ペット 1 匹に 1 つ」なので再試行でも同じ id になります。
+    // /v1/scopes/{id}/sources は使えません。あちらは CreateSourceRequest を受け取り、scope_id と source_id を認識しないためです。
     await callApi(deps, {
       method: 'POST',
       path: '/v1/sources/content',
       body: {
         scope_id: scopeId,
         source_id: 'dsh-pet:' + turn.ts,
-        content: '用户：' + turn.userText + '\n宠物：' + turn.replyText,
+        content: 'ユーザー：' + turn.userText + '\nペット：' + turn.replyText,
       },
       timeoutMs: CRUD_TIMEOUT_MS,
     });
@@ -192,37 +194,37 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
 }
 
 /**
- * 确保内置 PowerContext 实现在注册表里；重复调用无副作用（多次装配、热重载都会经过这里）。
+ * 内蔵 PowerContext 実装がレジストリにあることを保証します。繰り返し呼んでも副作用なし（複数回の組み立て、ホットリロードでも通ります）。
  *
- * 已经注册过时直接返回，不去覆盖同 id 的另一份。
+ * すでに登録済みならそのまま返し、同じ id の別実装では上書きしません。
  *
- * @param deps - 地址与令牌的读取口，外加可选的查询改写。
+ * @param deps - アドレスとトークンの読み込み口、および任意のクエリ書き換え。
  */
 export function ensurePowerContextMemory(deps: PowerContextDeps): void {
   if (resolveChatMemoryProvider(POWERCONTEXT_MEMORY_ID).id === POWERCONTEXT_MEMORY_ID) return;
   registerChatMemoryProvider(createPowerContextMemory(deps));
 }
 
-/** 一次出站请求。 */
+/** 1 回の送信リクエスト。 */
 interface ApiCall {
   readonly method: 'GET' | 'POST';
-  /** 以 `/` 开头的服务端路径（含查询串）。 */
+  /** `/` で始まるサーバー側パス（クエリ文字列を含む）。 */
   readonly path: string;
-  /** 请求体；缺省表示不带体。 */
+  /** リクエストボディ。省略時はボディなし。 */
   readonly body?: unknown;
-  /** 单次超时（ms）：检索要跑向量化，跟 CRUD 不是一个量级，由调用方各自给。 */
+  /** 1 回のタイムアウト（ms）：検索はベクトル化を走らせるので CRUD と桁が違い、呼び出し側がそれぞれ指定します。 */
   readonly timeoutMs: number;
 }
 
 /**
- * 发一次 JSON 请求。
+ * JSON リクエストを 1 回送ります。
  *
- * 超时、断网、非 2xx、响应不是 JSON 一律回 `undefined`——调用方只按「这步没成」处理。
- * 错误只记端点与状态码：地址里可能带内网主机名，令牌更是不该出现在日志里。
+ * タイムアウト、ネットワーク断、2xx 以外、JSON でない応答はすべて `undefined` にします。呼び出し側は「この段は不成立」と扱うだけです。
+ * エラーはエンドポイントとステータスコードだけを記録します：アドレスに社内ホスト名が含まれることがあり、トークンはなおさらログに出してはいけません。
  *
- * @param deps - 取地址与令牌。
- * @param call - 方法、路径、请求体与本次超时。
- * @returns 解析后的 JSON 值，未校验形状（调用方逐字段判）。
+ * @param deps - アドレスとトークンを取得。
+ * @param call - メソッド、パス、ボディ、今回のタイムアウト。
+ * @returns 解析済みの JSON 値。形は検証しない（呼び出し側が項目ごとに判定）。
  */
 async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> {
   const base = deps.endpoint().trim().replace(/\/+$/, '');
@@ -241,7 +243,13 @@ async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> 
     if (!response.ok) {
       defaultLog(
         'warn',
-        'dsh-pet: PowerContext ' + call.method + ' ' + call.path.split('?')[0] + ' 返回 HTTP ' + response.status,
+        'dsh-pet: PowerContext ' +
+          call.method +
+          ' ' +
+          call.path.split('?')[0] +
+          ' が HTTP ' +
+          response.status +
+          ' を返しました',
       );
       return undefined;
     }
@@ -251,7 +259,7 @@ async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> 
   }
 }
 
-/** 检索原子记忆（逐条偏好与事实）；响应形状不对按失败处理。 */
+/** 原子記憶を検索（1 件ごとの好みと事実）。応答の形が不正なら失敗として扱います。 */
 async function search(deps: PowerContextDeps, scopeId: string, query: string): Promise<MemoryHit[] | undefined> {
   const result = await callApi(deps, {
     method: 'POST',
@@ -269,7 +277,7 @@ async function search(deps: PowerContextDeps, scopeId: string, query: string): P
   return hits.map(toHit).filter((hit): hit is MemoryHit => hit !== undefined);
 }
 
-/** 检索主题记忆（多轮对话沉淀成的摘要）；响应形状不对同样按失败处理。 */
+/** トピック記憶を検索（複数ターンの会話から蒸留した要約）。応答の形が不正なら同じく失敗扱いです。 */
 async function searchTopics(deps: PowerContextDeps, scopeId: string, query: string): Promise<TopicHit[] | undefined> {
   const result = await callApi(deps, {
     method: 'POST',
@@ -286,7 +294,7 @@ async function searchTopics(deps: PowerContextDeps, scopeId: string, query: stri
   return hits.map(toTopicHit).filter((hit): hit is TopicHit => hit !== undefined);
 }
 
-/** 一条命中 → `{ kind, text }`；缺字段或空文本当没有这一条。 */
+/** 1 件のヒット → `{ kind, text }`。項目不足や空テキストはその 1 件なしと扱います。 */
 function toHit(value: unknown): MemoryHit | undefined {
   const memory = (value as { memory?: unknown } | undefined)?.memory;
   if (!memory || typeof memory !== 'object') return undefined;
@@ -295,7 +303,7 @@ function toHit(value: unknown): MemoryHit | undefined {
   return { kind: typeof record.kind === 'string' ? record.kind : '', text: record.text };
 }
 
-/** 一条主题命中 → `{ title, summary }`；只有标题没有正文的条目对模型没有信息量，丢弃。 */
+/** 1 件のトピックヒット → `{ title, summary }`。タイトルだけで本文がない項目はモデルに情報がないので捨てます。 */
 function toTopicHit(value: unknown): TopicHit | undefined {
   const hit = value as { title?: unknown; summary?: unknown; snippet?: unknown } | undefined;
   const summary = textField(hit?.summary) || textField(hit?.snippet);
@@ -303,26 +311,26 @@ function toTopicHit(value: unknown): TopicHit | undefined {
   return { title: textField(hit?.title), summary };
 }
 
-/** 取一个字符串字段并去首尾空白；非字符串按空串处理。 */
+/** 文字列フィールドを 1 つ取り前後空白を除きます。文字列以外は空文字列扱い。 */
 function textField(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/** 一条主题命中的展示行：`- 标题：摘要`；标题为空时只给摘要。 */
+/** トピックヒットの表示行：`- タイトル：要約`。タイトルが空なら要約のみ。 */
 function topicLine(hit: TopicHit): string {
   return '- ' + (hit.title === '' ? '' : hit.title + '：') + hit.summary;
 }
 
-/** 证据块的一段：段标题与已按分数降序排好的行。 */
+/** 証拠ブロックの 1 セクション：見出しとスコア降順に並べた行。 */
 type EvidenceSection = readonly [title: string, lines: readonly string[]];
 
 /**
- * 把两层命中分层拼成证据块。
+ * 2 層のヒットを層別に証拠ブロックへまとめます。
  *
- * 主题段在原子段之前：主题概括的是一整段关系，原子条目是细节，先给概括模型才挂得对地方。
+ * トピック段は原子段の前：トピックは関係全体の概括で、原子項目は細部。概括を先に渡すほうがモデルが正しく結び付けます。
  *
- * @param layers - 两层的命中；某一层为 `undefined` 时按空处理，只剩一层也照常输出。
- * @returns 以表头开头的证据块；空串表示没有任何可用命中。
+ * @param layers - 2 層のヒット。片方が `undefined` なら空として扱い、片方だけでも従来どおり出力します。
+ * @returns 見出しで始まる証拠ブロック。空文字列は使えるヒットがないことを示します。
  */
 function formatEvidence(layers: RecallLayers): string {
   const lines = fitSections([
@@ -333,13 +341,13 @@ function formatEvidence(layers: RecallLayers): string {
 }
 
 /**
- * 在字节预算内摆放各段，段标题与每一行都计入。
+ * バイト予算内に各セクションを収めます。見出しと各行も計上します。
  *
- * 超长从尾部丢整条：越靠后的命中分越低，先丢它们的损失最小。
- * 首条就放不下时截断塞进去——单条啰嗦记忆不该让整轮召回作废。
+ * 長すぎるときは末尾から丸ごと捨てます。後ろほどスコアが低いので、先に捨てる損失が最小です。
+ * 最初の 1 件すら入らないときは切り詰めて押し込みます。長い記憶 1 件のせいで想起全体を台無しにしないためです。
  *
- * @param sections - 按展示顺序排列的段。
- * @returns 放得下的行；空数组表示连第一个段标题都放不下。
+ * @param sections - 表示順のセクション。
+ * @returns 収まった行。空配列は最初の見出しすら入らないことを示します。
  */
 function fitSections(sections: readonly EvidenceSection[]): string[] {
   const out: string[] = [];
@@ -370,20 +378,20 @@ function fitSections(sections: readonly EvidenceSection[]): string[] {
   return out;
 }
 
-/** 一条原子记忆命中的展示行：`- [kind] 正文`。 */
+/** 原子記憶ヒットの表示行：`- [kind] 本文`。 */
 function evidenceLine(kind: string, text: string): string {
   return '- ' + (kind === '' ? '' : '[' + kind + '] ') + text;
 }
 
 /**
- * 记一行「这轮召回是空的」。
+ * 「このターンの想起は空」を 1 行記録します。
  *
- * 召回为空有三条路：scope 探不到、检索失败、命中 0 条。过去三条都是静默返回，
- * 出问题时只能手工去问服务端；分层的状态写进同一行，看日志就能分清是哪条路。
+ * 空になる経路は 3 つ：scope が見つからない、検索失敗、ヒット 0 件。以前はすべて黙って返し、
+ * 問題時は手でサーバーに確認するしかありませんでした。層ごとの状態を同じ行に書けば、ログを見てどの経路か分かります。
  *
- * @param petId - 目标宠物；日志按它定位。
- * @param topics - 主题记忆那一路的结果。
- * @param atoms - 原子记忆那一路的结果。
+ * @param petId - 対象ペット。ログはこれで特定します。
+ * @param topics - トピック記憶の結果。
+ * @param atoms - 原子記憶の結果。
  */
 function logEmptyRecall(
   petId: string,
@@ -391,21 +399,21 @@ function logEmptyRecall(
   atoms: readonly MemoryHit[] | undefined,
 ): void {
   const describe = (list: readonly unknown[] | undefined): string =>
-    list === undefined ? '失败' : list.length + ' 条';
+    list === undefined ? '失敗' : list.length + ' 件';
   const line =
-    'dsh-pet: PowerContext 记忆召回无命中 pet=' +
+    'dsh-pet: PowerContext の記憶想起はヒットなし pet=' +
     petId +
-    '（主题 ' +
+    '（トピック ' +
     describe(topics) +
-    '，原子 ' +
+    '、原子 ' +
     describe(atoms) +
     '）';
-  // 两层都失败多半是服务没起、地址或令牌不对，与「查到了但没命中」不是一类问题
+  // 2 層とも失敗はサービス未起動やアドレス・トークン誤りの可能性が高く、「検索できたがヒットなし」とは別問題です
   if (topics === undefined && atoms === undefined) defaultLog('warn', line);
   else defaultLog('info', line);
 }
 
-/** 在预算内改写查询；超时、抛错、返回空串都当没改写。 */
+/** 予算内にクエリを書き換えます。タイムアウト、例外、空文字列は書き換えなしと扱います。 */
 async function rewriteWithin(rewrite: PowerContextDeps['rewrite'], input: RewriteInput): Promise<string | undefined> {
   if (rewrite === undefined) return undefined;
   const budget = AbortSignal.timeout(REWRITE_BUDGET_MS);
@@ -421,7 +429,7 @@ async function rewriteWithin(rewrite: PowerContextDeps['rewrite'], input: Rewrit
   return normalized === '' ? undefined : normalized;
 }
 
-/** 按 UTF-8 字节截断；不会把多字节字符切半个。 */
+/** UTF-8 バイトで切り詰めます。マルチバイト文字の途中では切りません。 */
 function truncateBytes(text: string, limit: number): string {
   if (Buffer.byteLength(text, 'utf8') <= limit) return text;
   let out = '';

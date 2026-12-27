@@ -36,7 +36,7 @@ export function sendAsset(res: ServerResponse, body: string, type: string): void
     // base-uri 取 'self'：设置页要用 <base href="/"> 把文档基准纠正到站点根，插件路由在根下而不在
     // /standalone-ai/ 目录里；仍限定同源，外部 base 一律不允许。
     'content-security-policy':
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
     'x-frame-options': 'DENY',
   });
   res.end(body);
@@ -56,7 +56,7 @@ export function sendIcon(res: ServerResponse, icon: Buffer): void {
 /** 记录并回一个不含细节的 500。 */
 export function fail(res: ServerResponse, _error: unknown, logger: StandaloneLogger): void {
   // 绝不回显或记录服务商错误：其中可能有 API 密钥或带凭据的地址。
-  logger.error('独立模式路由处理失败（详细内容已省略以保护凭据）');
+  logger.error('スタンドアロンモードのルート処理に失敗しました（認証情報を保護するため詳細は省略しています）');
   if (res.headersSent) res.destroy();
-  else sendJson(res, 500, { error: '本机服务暂时无法处理请求' });
+  else sendJson(res, 500, { error: 'ローカルサービスが一時的にリクエストを処理できません' });
 }

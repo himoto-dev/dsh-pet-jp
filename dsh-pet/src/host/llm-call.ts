@@ -1,43 +1,43 @@
 /**
- * 本插件所有 LLM 调用的调用身份，以及「没有正文」时的原因解析。
+ * 本プラグインのすべての LLM 呼び出しの識別子と、「本文がない」ときの理由の解釈。
  *
- * 不负责发请求、选模型与拼消息——那是生成侧各模块自己的事；这里只给所有调用两样共享的东西：
- * 一个稳定的调用身份，和一句把流终止原因翻成人话的文案。
- * 必须始终成立：身份字符串不变，适配器靠它生成服务商载体，对端可能据此拒绝请求。
+ * リクエスト送信、モデル選択、メッセージ組み立ては生成側の各モジュールの仕事です。ここでは全呼び出しに共有される 2 つだけ：
+ * 安定した呼び出し識別子と、ストリーム終了理由を人間向けの文言にする関数を提供します。
+ * 不変条件：識別子文字列は変えません。アダプタがサービス用の形へ変換し、相手側がそれを見てリクエストを拒否することもあります。
  * @module dsh-pet/src/host/llm-call
  */
 
 /**
- * 调用身份：适配器据此生成服务商需要的载体（opencode-go 会翻成 `x-opencode-session`
- * 请求头，缺这个头该路由回 400）。值只需稳定，不要求是真实会话 id。
+ * 呼び出し識別子：アダプタがプロバイダー用の形に変換します（opencode-go は `x-opencode-session`
+ * ヘッダーへ変換し、このヘッダーがないとそのルートは 400 を返します）。値は安定していれば十分で、実在のセッション id である必要はありません。
  */
 export const PET_CALL_IDENTITY = 'dsh-pet';
 
 /**
- * 碎碎念的调用性质（dsh-llm `GenerateOptions.purpose`）：辅助调用，不是对话。
+ * ひとりごとの呼び出し性質（dsh-llm `GenerateOptions.purpose`）：補助呼び出しで、会話ではありません。
  *
- * 不声明时下游只能按内容猜：代理按 `system` 指纹判断这条调用属于哪个会话，
- * 而碎碎念的 system 带实时时间，指纹每条都不同，猜出来的归属也就每条都不同。
- * 声明后代理按声明分类，不再猜。
- * 只取可打印 ASCII，长度不超过 64：该值会被代理原样放进请求头。
+ * 宣言しないと下流は内容から推測するしかありません：プロキシは `system` の指紋でどのセッションの呼び出しか判断しますが、
+ * ひとりごとの system は現在時刻を含み指紋が毎回違うため、推測される所属も毎回変わります。
+ * 宣言すればプロキシは宣言に従って分類し、推測しません。
+ * 印字可能 ASCII のみ、64 文字以内：この値はプロキシがそのままリクエストヘッダーに入れます。
  */
 export const PET_WHISPER_PURPOSE = 'pet-whisper';
 
-/** 陪聊的调用性质：同样是辅助调用，不占会话车道（理由同 `PET_WHISPER_PURPOSE`）。 */
+/** チャットの呼び出し性質：同じく補助呼び出しで、会話レーンを占有しません（理由は `PET_WHISPER_PURPOSE` と同じ）。 */
 export const PET_CHAT_PURPOSE = 'pet-chat';
 
 /**
- * 没有正文时，按流终止原因给出要展示的原因。
- * @param finish - 流终止块（`BlockAssembler.finish`；dsh-llm 把适配器抛错折进这里，不在流里抛出）。
- * @returns 上层拼在「对话失败：」之后的文案。
+ * 本文がないとき、ストリーム終了理由に応じて表示する理由を返します。
+ * @param finish - ストリーム終了ブロック（`BlockAssembler.finish`。dsh-llm はアダプタの例外をここに畳み込み、ストリーム内では投げません）。
+ * @returns 上位が「チャット失敗：」の後ろに繋ぐ文言。
  */
 export function noTextReason(finish: unknown): string {
   const { kind, failure } = (finish ?? {}) as { kind?: unknown; failure?: unknown };
-  if (kind === 'aborted') return '生成已取消';
-  if (kind === 'max-tokens') return '输出达到上限，未产出正文';
-  if (kind !== 'error') return '模型未返回文本';
+  if (kind === 'aborted') return '生成がキャンセルされました';
+  if (kind === 'max-tokens') return '出力が上限に達し、本文が生成されませんでした';
+  if (kind !== 'error') return 'モデルからテキストが返りませんでした';
   const { message, code } = (failure ?? {}) as { message?: unknown; code?: unknown };
   if (typeof message === 'string' && message.trim() !== '') return message;
   if (typeof code === 'string' && code.trim() !== '') return code;
-  return '未提供失败原因';
+  return '失敗理由が提供されていません';
 }

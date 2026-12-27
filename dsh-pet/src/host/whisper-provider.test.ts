@@ -116,7 +116,7 @@ describe('generateWhisperReply —— 第三方 whisper 适配', () => {
     assert.equal(seen?.petId, 'pet-2');
     assert.equal(seen?.kind, 'whisper');
     assert.equal(seen?.system, '人设');
-    assert.ok(seen?.instruction.includes('配一张表情包'), '应当收到已解析的最终指令');
+    assert.ok(seen?.instruction.includes('ミーム画像を 1 枚添えて'), '解決済みの最終指示を受け取るはず');
     assert.ok(seen?.instruction.includes('可爱'));
     assert.deepEqual(seen?.meme, { name: '可爱', desc: '卖萌立绘' });
     assert.deepEqual(seen?.preferred, { provider: 'preferred-provider', model: 'preferred-model' });
@@ -160,7 +160,7 @@ describe('generateWhisperReply —— 第三方 whisper 适配', () => {
 
     assert.equal(result.ok, false);
     assert.equal(result.ok === false ? result.reason : '', 'generate-error');
-    assert.match(result.ok === false ? (result.message ?? '') : '', /生成实现 say 失败：上游挂了/);
+    assert.match(result.ok === false ? (result.message ?? '') : '', /生成実装 say が失敗しました：上游挂了/);
     assert.equal(captured.length, 0, '抛错后不应回落内置');
   });
 
@@ -189,7 +189,7 @@ describe('generateWhisperReply —— 第三方 whisper 适配', () => {
       });
       assert.equal(result.ok, false, JSON.stringify(raw));
       assert.equal(result.ok === false ? result.reason : '', 'generate-error');
-      assert.match(result.ok === false ? (result.message ?? '') : '', /非法结果/);
+      assert.match(result.ok === false ? (result.message ?? '') : '', /不正な結果/);
     }
     assert.equal(captured.length, 0, '非法结果不应触发内置生成');
   });
@@ -221,7 +221,7 @@ describe('generateWhisperReply —— 第三方 whisper 适配', () => {
 
     assert.equal(result.ok, false);
     assert.equal(result.ok === false ? result.reason : '', 'generate-error');
-    assert.match(result.ok === false ? (result.message ?? '') : '', /碎碎念生成超时（10ms）/);
+    assert.match(result.ok === false ? (result.message ?? '') : '', /ひとりごとの生成がタイムアウトしました（10ms）/);
     assert.equal(sawAbort, true);
     assert.equal(seenSignal?.aborted, true);
     assert.equal(captured.length, 0, '超时后不应回落内置');

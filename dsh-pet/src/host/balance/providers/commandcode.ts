@@ -24,7 +24,7 @@ const ROLLING_LABEL = '5h';
 /** 抓一次 JSON，HTTP 非 2xx 抛错；label 是接口路径，只用于错误信息。 */
 async function fetchJson(url: string, key: string, label: string): Promise<unknown> {
   const res = await fetchWithRetry(url, key);
-  if (!res.ok) throw new Error('commandcode ' + label + ' HTTP ' + res.status);
+  if (!res.ok) throw new Error('commandcode ' + label + ' が HTTP ' + res.status + ' を返しました');
   return (await res.json()) as unknown;
 }
 
@@ -65,18 +65,19 @@ export function parseCommandCode(
 ): BalanceSuccess {
   const root = obj(creditsBody);
   const credits = obj(root?.credits);
-  if (!credits) throw new Error('dsh-pet: commandcode 响应缺少 credits');
+  if (!credits) throw new Error('dsh-pet: commandcode のレスポンスに credits がありません');
 
   // 三个额度字段全缺即认不出响应形态：宁可报错，也不把分母当 0 算出「已用 100%」。
   const creditFields = [credits.monthlyCredits, credits.purchasedCredits, credits.freeCredits];
   if (creditFields.every((v) => looseNum(v) === undefined)) {
-    throw new Error('dsh-pet: commandcode credits 响应缺少额度字段');
+    throw new Error('dsh-pet: commandcode の credits レスポンスに利用枠フィールドがありません');
   }
   const remaining = creditFields.reduce<number>((sum, v) => sum + Math.max(0, looseNum(v) ?? 0), 0);
 
   const summary = obj(summaryBody);
   const spentRaw = summary?.totalCost;
-  if (spentRaw === undefined || spentRaw === null) throw new Error('dsh-pet: commandcode usage 响应缺少 totalCost');
+  if (spentRaw === undefined || spentRaw === null)
+    throw new Error('dsh-pet: commandcode の usage レスポンスに totalCost がありません');
   const spent = Math.max(0, num(spentRaw, 'totalCost'));
 
   const pool = spent + remaining;

@@ -1,6 +1,6 @@
 /**
- * 插件入口：Cordis 插件，把 host 半侧的配置、路由、斜杠命令、轮询与桌面 Helper 装配到 ctx。
- * 装配顺序不能改：`getHandlePetRoute` 惰性取用（`httpRoute` 在本函数后段才创建），`startHelper` 必须最后调用。
+ * プラグイン入口：Cordis プラグイン。host 側の設定、ルート、スラッシュコマンド、ポーリング、デスクトップ Helper を ctx に組み立てます。
+ * 組み立て順は変えてはいけません：`getHandlePetRoute` は遅延取得（`httpRoute` はこの関数の後半で作られます）、`startHelper` は最後に呼びます。
  * @module dsh-pet/src/host/index
  */
 import { createHostSetup } from './plugin/setup.ts';
@@ -44,17 +44,17 @@ import { NOTE_FILE_NAME, NoteStore } from './note/store.ts';
 import { join } from 'node:path';
 import type { PetRouteDeps } from './routes/types.ts';
 
-/** 插件行 id（与 cordis.patch.yml 一致） */
+/** プラグイン行 id（cordis.patch.yml と一致） */
 export const name = 'pet';
-/** 需要注入的服务：webServer（路由）+ agentDefaultModel（当前服务商）+ credentials（凭证）+ llm（对话模型调用）+ commands（/balance 斜杠命令）+ connection（桌面 Helper「打开 AI 设置」用的已鉴权站点 URL） */
+/** 注入するサービス：webServer（ルート）＋ agentDefaultModel（現在のプロバイダー）＋ credentials（資格情報）＋ llm（チャットモデル呼び出し）＋ commands（/balance スラッシュコマンド）＋ connection（デスクトップ Helper「AI 設定を開く」用の認証済みサイト URL） */
 export const inject = ['webServer', 'agentDefaultModel', 'credentials', 'llm', 'commands', 'connection'];
 
-/** 检索查询的改写提示词：结合最近几轮还原指代，只要一条能拿去检索的查询，不要解释、不要多行。 */
+/** 検索クエリの書き換えプロンプト：直近数ターンから指示語を補い、検索に使える 1 行だけを返します。説明も改行も不要です。 */
 const REWRITE_QUERY_SYSTEM =
-  '把用户这句话改写成一条用于检索长期记忆的查询：结合最近几轮对话还原「它」「那个」「继续」这类指代，保留检索需要的名词与限定词，去掉寒暄、语气词与称呼，不要解释、不要引号、不要换行。只输出这条查询本身。';
+  'ユーザーのこの発言を、長期記憶を検索するための 1 つのクエリに書き換えてください。直近数ターンの会話から「それ」「あれ」「続き」などの指示語を補い、検索に必要な名詞と限定語は残し、挨拶・感動詞・呼びかけは削ります。説明や引用符、改行は入れず、クエリ本体だけを出力してください。';
 
-/** 宿主插件主体：注册 `/dsh-pet-7340` 前缀路由与斜杠命令（/balance /pet /chat）；ctx 暂用 any（peer 类型包本地不可解析）。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH 注入的 ctx（webServer/locale 等 service 无静态类型）
+/** ホストプラグイン本体：`/dsh-pet-7340` 接頭辞ルートとスラッシュコマンド（/balance /pet /chat）を登録。ctx は暫時 any（peer 型パッケージがローカルで解決できないため）。 */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH が注入する ctx（webServer/locale などの service に静的型なし）
 export function apply(ctx: any): void {
   const setup = createHostSetup(ctx);
   const {
@@ -95,9 +95,9 @@ export function apply(ctx: any): void {
     notifyActivityTimers,
     scheduleCompletionNotify,
   } = sessionNotify;
-  // 天气城市覆盖：配置里写了就按它查，不再由 IP 归属地库决定。
-  // 只注入这一次——/environment 路由与 system 时间行调的是同一个 currentEnvironment，
-  // 各自再去读配置就会出现「气泡说扬州、碎碎念说南京」。
+  // 天気都市の上書き：設定に書いてあればそれで取得し、IP 位置情報 DB には決めさせません。
+  // 注入はこの 1 回だけ——/environment ルートと system の時刻行は同じ currentEnvironment を呼ぶため、
+  // それぞれが設定を読み直すと「吹き出しは揚州、ひとりごとは南京」になります。
   setCityProvider(() => {
     const city = readAllConfig(configPaths).main?.environmentCity;
     return typeof city === 'string' && city.trim() !== '' ? city.trim() : undefined;
@@ -109,11 +109,11 @@ export function apply(ctx: any): void {
   const { effectivePetList, balancePeriodSec, whisperPeriodSec, refreshBalance, resolveActivePetId, petDisplayName } =
     balancePoll;
 
-  // 待办清单：一份用户级数据（不分宠物），落盘在插件数据根；提醒循环与 /todos 路由共用同一个实例。
+  // ToDo リスト：ユーザー単位のデータ 1 つ（ペットで分けない）で、プラグインのデータルートに保存。リマインダーループと /todos ルートが同じインスタンスを共有します。
   const todos = new TodoStore({ file: join(userRoot, TODO_FILE_NAME), log });
 
-  // 笔记清单：同样是一份用户级数据（不分宠物）。与待办各占一个文件、各有一条串行队列，
-  // 互不阻塞——笔记保存要重写整个文件，不该排在待办提醒后面。
+  // ノートリスト：同じくユーザー単位のデータ（ペットで分けない）。ToDo と別ファイル・別の直列キューを持ち、
+  // 互いにブロックしません——ノート保存はファイル全体を書き直すため、ToDo リマインダーの後ろに並ぶべきではありません。
   const notes = new NoteStore({ file: join(userRoot, NOTE_FILE_NAME), log });
 
   const desktopHelper = createDesktopHelper({
@@ -123,24 +123,24 @@ export function apply(ctx: any): void {
     log,
     reportDownload,
     thumbUserRoot,
-    // 惰性取用：handlePetRoute 在下方装配，Helper 只在启动/收请求时才真正调用它
+    // 遅延取得：handlePetRoute は下方で組み立て、Helper は起動時／リクエスト受信時にだけ実際に呼びます
     getHandlePetRoute: () => httpRoute.handlePetRoute,
   });
   const { startHelper, stopHelperAndWait, markDisposed } = desktopHelper;
 
-  // 内置余额服务商与第三方走同一条注册路径：先登记，查询与目录才解析得到。
-  // 登记顺序即 `GET /balance/providers` 的展示顺序，内置因此排在第三方前面。
+  // 内蔵残高プロバイダーも第三者と同じ登録経路：先に登録しないと取得や一覧で解決できません。
+  // 登録順が `GET /balance/providers` の表示順になり、内蔵が第三者の前に来ます。
   ensureOpencodeGoProvider();
   ensureCommandCodeProvider();
   ensureDeepseekOfficialProvider();
   ensureDeepseekAccountProvider();
 
-  // 内置语音实现与第三方走同一条注册路径：先登记，两个服务才解析得到各自的实现。
-  // 识别那侧惰性依赖宿主服务，没装语音输入插件也能登记——调用时才回 unsupported。
+  // 内蔵音声実装も第三者と同じ登録経路：先に登録しないと 2 つのサービスが実装を解決できません。
+  // 認識側はホストサービスを遅延依存するので、音声入力プラグインなしでも登録でき、呼び出し時に unsupported を返します。
   ensureEdgeProvider();
   ensureDshSpeechProvider({ speechToText: () => setup.optionalService('speechToText') });
-  // DeepSeek 官方语音：鉴权复用 DSH 的 DEEPSEEK_API_KEY，与余额那条路一致；
-  // 独立模式依次借「语音专用 key」和「余额选 DeepSeek 时的那把」，最后才回落 DSH 凭据
+  // DeepSeek 公式音声：認証は DSH の DEEPSEEK_API_KEY を再利用し、残高経路と一致。
+  // スタンドアロンでは「音声専用 key」「残高で DeepSeek を選んだときの key」を順に借り、最後に DSH の資格情報へフォールバックします
   const resolveDeepseekKey = async (): Promise<string | undefined> => {
     const dedicated = setup.standaloneDeepseekKey();
     if (dedicated) return dedicated;
@@ -152,21 +152,21 @@ export function apply(ctx: any): void {
   ensureDeepseekTtsProvider({ resolveKey: resolveDeepseekKey });
   ensureDeepseekAsrProvider({ resolveKey: resolveDeepseekKey });
 
-  /** 读配置里的长期记忆段：每次现读，改完配置不必重启。 */
+  /** 設定の長期記憶セクションを読む：毎回読み直し、設定変更後に再起動不要。 */
   const memoryBlock = (): Record<string, unknown> => {
     const block = readAllConfig(configPaths).main?.memory;
     return block && typeof block === 'object' ? (block as Record<string, unknown>) : {};
   };
-  /** 读 `memory.powercontext` 里的一项；缺段或类型不对回默认。 */
+  /** `memory.powercontext` の 1 項目を読む。セクション欠落や型違いは既定値へ。 */
   const powerContextField = (key: 'endpoint' | 'token'): string => {
     const conf = memoryBlock().powercontext;
     if (!conf || typeof conf !== 'object') return '';
     const value = (conf as Record<string, unknown>)[key];
     return typeof value === 'string' ? value : '';
   };
-  // 长期记忆：PowerContext 是本机自建服务，地址与令牌来自配置。
-  // 查询优化默认关闭——指代指向的通常是刚说过的话，那些轮次本来就在对话历史里；
-  // 打开后才复用对话模型改写（空配图池加空动作名单 = 纯文本生成，不注入指令也不解析动作），并带上最近两轮。
+  // 長期記憶：PowerContext はこの PC 上の自前サービスで、アドレスとトークンは設定から来ます。
+  // クエリ最適化は既定オフ——指示語が指すのは普通は直前に言ったことで、そのターンは元々会話履歴にあります。
+  // オンにするとチャットモデルで書き換え（空の画像プール＋空のアクション一覧 = テキスト生成のみ、指示の注入もアクション解析もなし）、直近 2 ラウンドを添えます。
   ensurePowerContextMemory({
     endpoint: () => powerContextField('endpoint'),
     token: () => powerContextField('token'),
@@ -197,16 +197,16 @@ export function apply(ctx: any): void {
     ctx,
     todos,
     notes,
-    // 环境查询：/environment 与 system 时间行共用同一个取数口。
-    // 传了 city 就照传（空串 = 忽略配置、按 IP 定位，设置页「检测」走这条）；
-    // 没传则交回 currentEnvironment 里注入的读取口。
+    // 環境取得：/environment と system の時刻行が同じ取得口を共有します。
+    // city を渡せばそのまま渡し（空文字列 = 設定を無視して IP 判定、設定画面の「検出」が通ります）、
+    // 渡さなければ currentEnvironment に注入した読み取り口へ委ねます。
     environment: (opts?: { fresh?: boolean; city?: string }) =>
       currentEnvironment({
         force: opts?.fresh === true,
         ...(opts?.city === undefined ? {} : { city: opts.city }),
       }),
-    // 语音合成：缓存落 userRoot，失败只留日志，不打断宿主。
-    // 请求没带音色时用配置里的那个值——代码里没有第二份默认音色。
+    // 音声合成：キャッシュは userRoot に置き、失敗はログだけ残してホストを止めません。
+    // リクエストに声がなければ設定値を使います——コード内に 2 つ目の既定音声はありません。
     voice: createVoiceService({
       userRoot,
       log,
@@ -215,16 +215,16 @@ export function apply(ctx: any): void {
         return typeof name === 'string' && name ? name : undefined;
       },
     }),
-    // 语音识别：实现来自注册表；请求没带 provider 时用配置里的那个值，没有第二份默认
+    // 音声認識：実装はレジストリから。リクエストに provider がなければ設定値を使い、2 つ目の既定はありません
     speech: createHearService({
       configuredProvider: () => {
         const provider = readAllConfig(configPaths).main?.speechProvider;
         return typeof provider === 'string' && provider ? provider : undefined;
       },
     }),
-    // 余额服务商目录：设置页据此渲染下拉，配置项 balanceProvider 的取值就来自它
+    // 残高プロバイダー一覧：設定画面がこれでドロップダウンを描画し、設定項目 balanceProvider の値はここ由来です
     balance: { list: listBalanceProviders },
-    // 长期记忆实现目录：设置页据此渲染下拉，配置项 memoryProvider 的取值就来自它
+    // 長期記憶実装の一覧：設定画面がこれでドロップダウンを描画し、設定項目 memoryProvider の値はここ由来です
     memory: { list: listChatMemoryProviders },
   };
   const httpRoute = createHttpRoute(deps);
@@ -269,8 +269,8 @@ export function apply(ctx: any): void {
 
   registerChatCommand({ ctx, chatWithPet, log, publishWhisper, resolveActivePetId, sleep, sleepRefusalText });
 
-  // 待办提醒：随插件生命周期起停；锁被第三方持有时由 pickReminderSpeaker 跳过该宠物。
-  // 播报开关现读现用：改配置后下一次提醒即生效，不必重启。
+  // ToDo リマインダー：プラグインのライフサイクルで起動・停止。ロックが第三者に握られているときは pickReminderSpeaker がそのペットをスキップします。
+  // 読み上げスイッチは都度読み：設定変更後の次のリマインダーから即反映、再起動不要。
   registerTodoReminders({
     ctx,
     effectivePetList,
@@ -294,6 +294,6 @@ export function apply(ctx: any): void {
     stopWorkStatusFlush,
   });
 
-  // 路由就绪后拉起桌面 Helper（Electron 缺失时仅告警，不影响 DSH 与浏览器 overlay）
+  // ルート準備後にデスクトップ Helper を起動（Electron がなければ警告だけで、DSH とブラウザ overlay には影響しません）
   startHelper();
 }

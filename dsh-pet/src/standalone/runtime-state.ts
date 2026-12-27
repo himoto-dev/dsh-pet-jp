@@ -43,7 +43,10 @@ export function writeStandaloneRuntime(home: string, details: RuntimeDetails): (
       ...details,
     });
   } catch (error) {
-    throw new Error('无法安全写入桌宠运行状态，请检查数据目录的访问权限。', { cause: error });
+    throw new Error(
+      'ペットの実行状態を安全に書き込めませんでした。データディレクトリのアクセス権限を確認してください。',
+      { cause: error },
+    );
   }
   let released = false;
   // 只删 pid 与令牌都匹配的文件，避免误删另一个实例的状态。
@@ -55,7 +58,10 @@ export function writeStandaloneRuntime(home: string, details: RuntimeDetails): (
       if (current.pid === process.pid && current.token === details.token) unlinkSync(file);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw new Error('清理桌宠运行状态失败；请检查数据目录，未删除其他进程的状态。', { cause: error });
+      throw new Error(
+        'ペットの実行状態のクリーンアップに失敗しました。データディレクトリを確認してください。ほかのプロセスの状態は削除していません。',
+        { cause: error },
+      );
     }
   };
 }

@@ -81,7 +81,7 @@ test('text 超过上限：判 bad-request，不做截断', () =>
   withService(async (voice) => {
     const result = await voice.speak({ text: '中'.repeat(MAX_TEXT_CHARS + 1) });
     assert.equal(result.ok, false);
-    assert.match(result.ok === false ? result.message : '', /too long/);
+    assert.match(result.ok === false ? result.message : '', /長すぎます/);
   }));
 
 test('voice 解析不到：判 bad-request，消息里带原值', () =>
@@ -89,21 +89,21 @@ test('voice 解析不到：判 bad-request，消息里带原值', () =>
     const result = await voice.speak({ text: '你好', voice: 'demo/nope' });
     assert.equal(result.ok, false);
     assert.equal(result.ok === false ? result.reason : '', 'bad-request');
-    assert.match(result.ok === false ? result.message : '', /voice not found: demo\/nope/);
+    assert.match(result.ok === false ? result.message : '', /voice が見つかりません: demo\/nope/);
   }));
 
 test('voice 是裸 id（没有 provider 前缀）：判 bad-request，不做隐式归属', () =>
   withService(async (voice) => {
     const result = await voice.speak({ text: '你好', voice: 'v1' });
     assert.equal(result.ok, false);
-    assert.match(result.ok === false ? result.message : '', /voice not found: v1/);
+    assert.match(result.ok === false ? result.message : '', /voice が見つかりません: v1/);
   }));
 
 test('voice 不是字符串：判 bad-request', () =>
   withService(async (voice) => {
     const result = await voice.speak({ text: '你好', voice: 1 });
     assert.equal(result.ok, false);
-    assert.match(result.ok === false ? result.message : '', /voice must be a string/);
+    assert.match(result.ok === false ? result.message : '', /voice は文字列/);
   }));
 
 test('请求和配置都没有音色：判 bad-request', () =>
@@ -111,7 +111,7 @@ test('请求和配置都没有音色：判 bad-request', () =>
     async (voice) => {
       const result = await voice.speak({ text: '你好' });
       assert.equal(result.ok, false);
-      assert.match(result.ok === false ? result.message : '', /voice is required/);
+      assert.match(result.ok === false ? result.message : '', /voice を指定してください/);
     },
     { configuredVoice: () => undefined },
   ));
@@ -129,7 +129,7 @@ for (const rate of ['-51%', '-60%', '-100%', '-101%', '-999%', '+101%', '+999%']
       async (voice) => {
         const result = await voice.speak({ text: '你好', rate });
         assert.equal(result.ok, false);
-        assert.match(result.ok === false ? result.message : '', /rate out of range/);
+        assert.match(result.ok === false ? result.message : '', /rate が範囲外/);
       },
       {
         synthesize: async () => {
@@ -345,7 +345,7 @@ test('排队等到客户端早已放弃：直接丢弃，不再白合成一次',
         const [kept, dropped] = await Promise.all([first, second]);
         assert.equal(kept.ok, true, '排在第一的照常合成');
         assert.equal(dropped.ok === false ? dropped.reason : '', 'voice-busy');
-        assert.match(dropped.ok === false ? dropped.message : '', /queued too long/);
+        assert.match(dropped.ok === false ? dropped.message : '', /待ち時間が長すぎる/);
         assert.equal(calls, 1, '被丢弃的那句不能再合成');
       } finally {
         release();

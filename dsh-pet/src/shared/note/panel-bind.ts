@@ -69,7 +69,7 @@ export function bindPanelEvents(
   };
   const onBodyInput = (): void => {
     ctx.draft.body = parts.textarea.value;
-    parts.chars.textContent = `${Array.from(ctx.draft.body).length} 字`;
+    parts.chars.textContent = `${Array.from(ctx.draft.body).length} 文字`;
     // 框按内容长高，滚动只由正文容器负责（两态共用一个滚动区）。
     syncNoteTextareaHeight(parts.textarea);
     saver.schedule({ body: ctx.draft.body });

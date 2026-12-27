@@ -219,7 +219,7 @@ describe('NoteStore —— 坏文件', () => {
     writeFileSync(file, '{ not json', 'utf8');
     const store = makeStore();
     assert.deepEqual(await store.list(), []);
-    assert.ok(warnings.some((line) => line.includes('已备份到')));
+    assert.ok(warnings.some((line) => line.includes('バックアップしました')));
     // 原文件被挪走而不是原地保留：下一次写入不会盖掉用户的内容
     const backups = backupsOf();
     assert.equal(backups.length, 1);
@@ -233,7 +233,7 @@ describe('NoteStore —— 坏文件', () => {
     writeFileSync(file, JSON.stringify({ version: NOTE_FILE_VERSION + 1, notes: [] }), 'utf8');
     const store = makeStore();
     assert.deepEqual(await store.list(), []);
-    assert.ok(warnings.some((line) => line.includes('版本')));
+    assert.ok(warnings.some((line) => line.includes('バージョン')));
     assert.equal(backupsOf().length, 1);
   });
 

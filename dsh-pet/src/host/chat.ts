@@ -1,11 +1,11 @@
 /**
- * 对话生成（host 半侧）：用 DSH 的 LLM 统一抽象层（ctx.llm）生成一句回复。
+ * チャット生成（host 側）：DSH の LLM 統一抽象層（ctx.llm）で返信を 1 つ生成します。
  *
- * 负责把历史记忆、用户输入与人设拼成一次生成请求，并解析可选的配图标记。
- * 不负责记忆读写与落盘，也不负责写气泡——那些在路由层与两端消费侧。
- * 依赖 ctx.llm、agentDefaultModel（与碎碎念同源）与调用方给的表情包池。
- * 始终成立：候选模型失败要显式回落并留痕；生成失败返回结构化原因，不伪造文案。
- * 契约见 API.md 与 openapi.yaml。
+ * 履歴・ユーザー入力・ペルソナを 1 回の生成リクエストにまとめ、任意の画像タグを解析します。
+ * 記憶の読み書き・保存・吹き出しの書き込みは担当しません（ルーティング層と各クライアント側の仕事）。
+ * ctx.llm、agentDefaultModel（ひとりごとと同じ出どころ）、呼び出し側のミームプールに依存します。
+ * 不変条件：候補モデルの失敗は明示的にフォールバックして記録を残し、生成失敗は構造化した理由を返して文章を捏造しません。
+ * 契約は API.md と openapi.yaml を参照。
  *
  * @module dsh-pet/src/host/chat
  */
@@ -20,59 +20,59 @@ import { extractChatImage, memeCatalog, type MemeEntry } from './memes.ts';
 import { modelCandidates, modelLabel, type ModelRef } from './model-selection.ts';
 import { historyStampOf } from './time-context.ts';
 
-/** 生成失败原因（与 shared/whisper.ts 的 WhisperState 失败分支同构）。 */
+/** 生成失敗の理由（shared/whisper.ts の WhisperState 失敗分岐と同じ形）。 */
 export type ChatGenerateResult =
   | { ok: true; text: string; image?: string; action?: string }
   | { ok: false; reason: 'provider-missing' | 'generate-error'; message?: string };
 
-/** 记忆中的一条消息：GET /chat 返回的窗口条目就是它。 */
+/** 記憶内の 1 メッセージ：GET /chat が返すウィンドウの項目はこれです。 */
 export interface ChatMemoryMessage {
   role: 'user' | 'assistant';
   content: string;
   ts: number;
-  /** 该轮用户上传的图片（附件引用，不含图片本体）；只存不送——历史回放不带图。 */
+  /** このターンでユーザーがアップロードした画像（添付参照、本体なし）。保存のみで送信しません（履歴再生に画像本体は含めません）。 */
   image?: PetImageRef;
-  /** 该轮 AI 配的表情包名称（不是条目对象）；回放历史时以 `[图:名称]` 回填给模型（不带图本体）。 */
+  /** このターンで AI が添えたミーム名（エントリオブジェクトではない）。履歴再生時に `[图:名称]` としてモデルへ戻します（本体なし）。 */
   meme?: string;
-  /** 该轮 AI 表演的动作名（animations.categories 内的名字）；回放历史时以 `[动作:名称]` 回填。 */
+  /** このターンで AI が演じたアクション名（animations.categories 内の名前）。履歴再生時に `[动作:名称]` として戻します。 */
   action?: string;
 }
 
-/** 单次生成超时（ms）：对话等 LLM 回复，60s 足够；第三方接管生成时也用这个上限。 */
+/** 1 回の生成タイムアウト（ms）：チャットは LLM 返信を待つので 60 秒で十分。第三者が生成を引き受けるときも同じ上限。 */
 export const CHAT_TIMEOUT_MS = 60_000;
 
-/** 历史消息打时间前缀的阈值（ms）：30 分钟内的连续对话不加，避免每句都多几个 token。 */
+/** 履歴メッセージに時刻接頭辞を付けるしきい値（ms）：30 分以内の連続会話には付けず、毎回のトークン増を避けます。 */
 const HISTORY_STAMP_GAP_MS = 30 * 60 * 1000;
 
 /**
- * user 历史消息的正文：距现在超过阈值时，前面加 `[10月31日 22:53]`。
+ * user 履歴メッセージの本文：現在との差がしきい値を超えるとき、前に `[10月31日 22:53]` を付けます。
  *
- * 只给 user 打：同一轮 user / assistant 共享同一个 ts，标一条就够；标在 assistant 上时，
- * 模型会把这行当成自己的说话格式照抄（实际出现过回复以 `[11:54]` 开头）。
- * 阈值内的连续对话不加前缀——否则一段正常闲聊会变成每句一个时间戳。
+ * user だけに付けます：同じターンの user / assistant は同じ ts を共有するので 1 つで足ります。assistant に付けると
+ * モデルが自分の話し方のフォーマットとして真似します（実際に `[11:54]` で始まる返信が起きました）。
+ * しきい値内の連続会話には接頭辞を付けません（普通の雑談が毎句タイムスタンプ付きになってしまうため）。
  *
- * @param message - 历史消息（带 ts）。
- * @param nowMs - 本次生成时刻（毫秒），整批历史共用一个，避免逐条取时钟导致同批时间不一致。
- * @returns 需要前缀时返回 `[时:分] 原文`，否则原样返回 `content`。
+ * @param message - 履歴メッセージ（ts 付き）。
+ * @param nowMs - 今回の生成時刻（ms）。履歴全体で 1 つを共有し、項目ごとに時計を読んで時刻がずれるのを防ぎます。
+ * @returns 接頭辞が必要なら `[時:分] 原文`、不要ならそのまま `content`。
  */
 function userHistoryTextOf(message: ChatMemoryMessage, nowMs: number): string {
   if (!Number.isFinite(message.ts)) return message.content;
-  // 用 > 而不是 >=：恰好 30 分钟仍算连续对话；ts 在未来（时钟回拨）时差为负，自然不加
+  // > を使い >= にしない：ちょうど 30 分は連続会話として扱います。ts が未来（時計の巻き戻り）なら差が負なので自然に付きません
   if (!(nowMs - message.ts > HISTORY_STAMP_GAP_MS)) return message.content;
   const stamp = historyStampOf(message.ts, new Date(nowMs));
   return stamp === '' ? message.content : '[' + stamp + '] ' + message.content;
 }
 
 /**
- * 历史里回填的配图 / 动作标记（`[动作:名称]` 与 `[图:名称]`，各占一行，顺序固定）。
+ * 履歴に戻す画像／アクションタグ（`[动作:名称]` と `[图:名称]`、各 1 行、順番は固定）。
  *
- * 记忆里只存名字、正文里的标记在落盘前已被剥掉；不回填的话模型看不到自己前几轮配过哪张图、
- * 演过什么动作，用户说“换一个”时它连换的是什么都不知道，只会重复挑同一张或答非所问。
- * 只回填 assistant：user 的附件引用依旧不带（旧图不重发给模型）。
- * 名称可能为空串（手改过记忆文件）——空值不回填，纯文本历史逐字不变。
+ * 記憶には名前だけを保存し、本文内のタグは保存前に剥がしています。戻さないと、モデルは前のターンでどの画像を添え、
+ * どのアクションを演じたか分からず、ユーザーが「別のやつ」と言っても何を替えるのか分からず同じものを繰り返したり頓珍漢な回答をします。
+ * 戻すのは assistant だけ。user の添付参照は従来どおり付けません（古い画像をモデルへ再送しません）。
+ * 名前が空文字列の場合もあります（記憶ファイルを手で編集した場合）。空なら戻さず、純テキストの履歴は 1 文字も変えません。
  *
- * @param message - 历史消息。
- * @returns 需要回填时返回 `\n[动作:…]\n[图:…]`，否则空串。
+ * @param message - 履歴メッセージ。
+ * @returns 戻す必要があれば `\n[动作:…]\n[图:…]`、なければ空文字列。
  */
 function historyMarkersOf(message: ChatMemoryMessage): string {
   if (message.role !== 'assistant') return '';
@@ -82,79 +82,79 @@ function historyMarkersOf(message: ChatMemoryMessage): string {
   return lines.length === 0 ? '' : '\n' + lines.join('\n');
 }
 
-/** 配图指令：附在 user 正文之后（紧邻回答位置，模型更容易遵守）。
- *  交给模型选而不是随机抽：对话有真实上下文（用户输入 + 历史），按语境挑才贴合。 */
+/** 画像指示：user 本文の後ろに付けます（回答直前に近く、モデルが守りやすい）。
+ *  ランダム抽選ではなくモデルに選ばせます。チャットには実際の文脈（ユーザー入力＋履歴）があり、文脈に合わせて選ぶほうが自然です。 */
 function imageInstruction(pool: MemeEntry[]): string {
   return (
-    '\n\n[配图] 回复结尾可选附一张表情包给用户看，从下列清单里挑最贴合当前语境的：\n' +
+    '\n\n[配图] 返信の最後に、ユーザーに見せるミーム画像を 1 枚だけ添えてもかまいません。次の一覧から今の文脈にいちばん合うものを選んでください：\n' +
     memeCatalog(pool) +
-    '\n挑中就在回复最后另起一行写 [图:名称]（名称原样照抄）；没有合适的就完全不要写这个标记。'
+    '\n選んだら返信の最後に改行して [图:名称] と書きます（名称はそのままコピー）。合うものがなければ、このタグは一切書かないでください。'
   );
 }
 
-/** 动作指令与动作标记的解析都在 ./chat-action：它们只服务对话这条路径，与 /anim 的决策层分开。 */
+/** アクション指示とアクションタグの解析は ./chat-action にあります。チャット経路だけを担当し、/anim の判断層とは分けています。 */
 
-/** 一次对话生成的输入。 */
+/** 1 回のチャット生成の入力。 */
 export interface ChatGenerateInput {
-  /** 宿主上下文（注入 agentDefaultModel / llm）。 */
+  /** ホストコンテキスト（agentDefaultModel / llm を注入）。 */
   readonly ctx: { agentDefaultModel: { currentSelection(): { provider: string; model: string } }; llm?: unknown };
-  /** 人设提示词（whisperPrompt，与碎碎念共用同一人设）。 */
+  /** ペルソナプロンプト（whisperPrompt、ひとりごとと共通）。 */
   readonly system: string;
-  /** 最近记忆（按时间正序，user / assistant 交替）。 */
+  /** 直近の記憶（時系列順、user / assistant が交互）。 */
   readonly history: readonly ChatMemoryMessage[];
-  /** 用户刚输入的话；图片不带任何文字描述，语境全靠它。 */
+  /** ユーザーが今入力した文。画像には説明が付かないので、文脈はこれだけです。 */
   readonly userText: string;
-  /** 表情包候选池；空 / 缺省 = 纯文本（指令与解析都不介入）。 */
+  /** ミーム候補プール。空・省略なら純テキスト（指示も解析も介入しません）。 */
   readonly pool?: readonly MemeEntry[];
-  /** 可表演的动作名单（对话联动开关开启时传，来自 animations.categories）；空 / 缺省 = 不注入也不解析。 */
+  /** 演技できるアクション一覧（チャット連動オンのとき animations.categories から渡す）。空・省略なら注入も解析もしません。 */
   readonly actions?: readonly string[];
-  /** 条目单独指定的模型（chatModel）；缺省 / 留空 = 只用当前对话的模型。 */
+  /** エントリで個別指定するモデル（chatModel）。省略・空なら現在の会話のモデルのみ。 */
   readonly preferred?: ModelRef;
-  /** 本轮附带的图片；缺省 = 纯文本请求，数据路径与加入图片前一致。 */
+  /** このターンに添える画像。省略ならテキストのみのリクエストで、画像対応前と同じ経路です。 */
   readonly image?: PetImageRef;
 }
 
 /**
- * 生成一句对话回复。
+ * チャット返信を 1 つ生成します。
  *
- * @param input - 上下文、人设、历史、用户输入，以及可选的配图池 / 指定模型 / 图片。
- * @returns 回复文本（+ 命中池内的配图名），或结构化失败（provider 缺失 / 生成错误）。
+ * @param input - コンテキスト、ペルソナ、履歴、ユーザー入力、任意の画像プール／指定モデル／画像。
+ * @returns 返信テキスト（＋プール内に一致した画像名）、または構造化された失敗（provider 不在／生成エラー）。
  */
 export async function generateChat(input: ChatGenerateInput): Promise<ChatGenerateResult> {
   const { ctx, system, history, userText, preferred, image } = input;
-  // 表情包侧的读池 / 校验函数按可变数组签名；这里复制一份，避免把调用方数组的引用往下传
+  // ミーム側の読み込み・検証関数は可変配列を取るため、呼び出し側配列の参照をそのまま渡さないようコピーします
   const pool: MemeEntry[] = [...(input.pool ?? [])];
-  // 动作名单同样是「空 = 关闭」：开关关掉或 categories 没配任何动作时，指令与解析都不介入。
+  // アクション一覧も「空 = オフ」：スイッチがオフか categories にアクションがなければ、指示も解析も介入しません。
   const actions: string[] = [...(input.actions ?? [])];
-  // 候选链：配置的模型优先 → 当前对话的模型兜底（chatModel 留空时链上只有后者）
+  // 候補チェーン：設定モデル優先 → 現在の会話のモデルでフォールバック（chatModel が空なら後者のみ）
   const candidates = modelCandidates(ctx, preferred);
   if (candidates.length === 0) {
-    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' };
+    return { ok: false, reason: 'provider-missing', message: '現在の会話にモデルが設定されていません' };
   }
   const llm = (ctx as { llm?: { stream(o: unknown): AsyncIterable<unknown> } }).llm;
   if (!llm || typeof llm.stream !== 'function') {
-    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用' };
+    return { ok: false, reason: 'generate-error', message: 'LLM サービスを利用できません' };
   }
-  // 依次尝试：配置的模型失败（凭据被删 / 模型下架 / 该服务商没配 key）时回落到当前对话的模型
-  // 重试一次——那才是用户当前真正在用的模型，报错更有意义。
-  // 兜底文案与失败分支同源，避免两处字面量漂移
+  // 順番に試します：設定モデルが失敗（資格情報削除／モデル廃止／プロバイダーに key なし）したら現在の会話のモデルへ
+  // 1 回フォールバック。それがユーザーが実際に使っているモデルなので、エラー報告としても意味があります。
+  // 既定の文言は失敗分岐と同じ出どころにし、2 か所のリテラルがずれないようにします
   let last: ChatGenerateResult = { ok: false, reason: 'generate-error', message: noTextReason(undefined) };
   for (const [i, sel] of candidates.entries()) {
     const result = await generateWith(ctx, { llm, sel, system, history, userText, pool, actions, image });
     if (result.ok) return result;
     last = result;
-    // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
+    // フォールバックは記録を残します：設定モデルが効かない理由をログで確認できるように
     if (i + 1 < candidates.length) {
       defaultLog(
         'warn',
-        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
+        `dsh-pet: チャット生成で ${modelLabel(sel)} が失敗（${result.message ?? result.reason}）、${modelLabel(candidates[i + 1])} にフォールバック`,
       );
     }
   }
   return last;
 }
 
-/** 单个候选模型的一次生成请求（候选链的一环）。 */
+/** 個々の候補モデルへの 1 回の生成リクエスト（候補チェーンの 1 段）。 */
 interface GenerateOnce {
   readonly llm: { stream(o: unknown): AsyncIterable<unknown> };
   readonly sel: ModelRef;
@@ -166,12 +166,12 @@ interface GenerateOnce {
   readonly image?: PetImageRef;
 }
 
-/** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
+/** 確定した provider/model でチャット生成を 1 回実行（失敗は構造化した理由をそのまま返し、握りつぶしません）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
   const { llm, sel, system, history, userText, pool, actions, image } = once;
-  // 历史 → dsh-llm 消息：user 经 createUserMessage（plugin 来源），assistant 经 createAssistantMessage
-  // （provider/model 只是消息的角色载体，不涉及适配器回放）。
-  // 时间前缀只加在 user 上（模型会照抄 assistant 自己那侧的格式）；配图/动作标记只加在 assistant 上。
+  // 履歴 → dsh-llm メッセージ：user は createUserMessage（plugin 由来）、assistant は createAssistantMessage
+  // （provider/model はメッセージの役割を運ぶだけのもので、アダプタ再生には関与しません）。
+  // 時刻接頭辞は user だけ（モデルは assistant 側のフォーマットを真似します）。画像／アクションタグは assistant だけに付けます。
   const nowMs = Date.now();
   const historyMessages = history.map((m) =>
     m.role === 'user'
@@ -186,39 +186,39 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   );
 
   const deadline = AbortSignal.timeout(CHAT_TIMEOUT_MS);
-  // 按当前模型声明选档：能关闭就关闭，否则取最低可用档；查询不到则不传。
+  // 現在のモデル宣言に従って段階を選択：オフにできるならオフ、できなければ利用可能な最低段階。取得できなければ渡しません。
   const reasoningEffort = await selectReasoningEffort(ctx, sel.provider, sel.model);
-  // 配图 / 动作：各自的清单非空才把指令附进 user 正文（空 = 该功能关闭）。
-  // 顺序固定「配图在前、动作在后」：配图是既有行为，新增的动作排在它后面，不改既有提示词的位置。
+  // 画像／アクション：それぞれの一覧が非空のときだけ指示を user 本文に付けます（空 = その機能はオフ）。
+  // 順番は「画像が先、アクションが後」で固定。画像は既存挙動なので、後から足したアクションをその後ろに置き、既存プロンプトの位置を変えません。
   const wantImage = pool.length > 0;
   const wantAction = actions.length > 0;
   const instruction = (wantImage ? imageInstruction(pool) : '') + (wantAction ? actionInstruction(actions) : '');
   const content: Record<string, unknown>[] = [
     { type: 'text', text: instruction === '' ? userText : userText + instruction },
   ];
-  // 图片块排在文本块之后：提示词先到、像素后到，模型更容易按提示去看图。
+  // 画像ブロックはテキストブロックの後：指示が先に届き、画像が後に届くほうがモデルは指示どおりに見やすくなります。
   if (image !== undefined) content.push({ type: 'image', attachment: image });
   const options = {
     provider: sel.provider,
     model: sel.model,
-    // 调用身份（见 llm-call.ts）：缺它时 opencode-go 回 400
+    // 呼び出し識別子（llm-call.ts 参照）：欠けると opencode-go が 400 を返します
     sessionId: PET_CALL_IDENTITY,
-    // 调用性质（见 llm-call.ts）：声明为辅助调用，代理据此不再按 system 指纹另开会话
+    // 呼び出しの性質（llm-call.ts 参照）：補助呼び出しとして宣言し、プロキシが system の指紋で別セッションを作らないようにします
     purpose: PET_CHAT_PURPOSE,
     messages: [
       ...historyMessages,
       createUserMessage({
-        // PetImageRef 与 dsh-llm 的 ImageAttachmentRef 字段一致，差异只有品牌化类型（attachmentId 是 branded string）；
-        // 插件侧不引 @deepseek-ai/dsh-attachment 的类型包，这里显式断言一次。
+        // PetImageRef は dsh-llm の ImageAttachmentRef と項目が一致し、違いはブランド型だけ（attachmentId は branded string）。
+        // プラグイン側は @deepseek-ai/dsh-attachment の型パッケージを参照しないため、ここで明示的に 1 回アサートします。
         content: content as unknown as Parameters<typeof createUserMessage>[0]['content'],
         source: { kind: 'user' },
       }),
     ],
     system,
-    // 不显式限 maxTokens：与碎碎念同因——推理模型把思考计入预算，显式小上限会截断正文；
-    // 不传由 dsh-llm 按适配器 defaultMaxTokens 兜底，对话短回复输出仍短。
+    // maxTokens を明示しない：ひとりごとと同じ理由で、推論モデルは思考も予算に含むため、小さな上限を明示すると本文が切れます。
+    // 渡さず dsh-llm にアダプタの defaultMaxTokens へ任せます。チャットの短い返信は出力も短いままです。
     temperature: 1,
-    // 闲聊不追求深度推理：能关闭就关闭，否则使用模型声明的最低档。
+    // 雑談で深い推論は求めません：オフにできるならオフ、できなければモデル宣言の最低段階を使います。
     ...(reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(reasoningEffort) }),
     signal: deadline,
   };
@@ -243,7 +243,7 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     .trim();
   if (!text) return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish) };
   if (!wantImage && !wantAction) return { ok: true, text };
-  // 先剥动作再剥配图：两种标记互不依赖，顺序不影响结果；动作的无效名称也会被剥（见 extractChatAction）。
+  // アクション → 画像の順に剥がします：2 種のタグは独立で順番は結果に影響しません。アクションの無効名称も剥がします（extractChatAction 参照）。
   const acted: { text: string; action?: string } = wantAction ? extractChatAction(text, actions) : { text };
   const picked: { text: string; image?: string } = wantImage
     ? extractChatImage(acted.text, pool)

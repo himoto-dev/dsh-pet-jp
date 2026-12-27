@@ -50,7 +50,7 @@ function desktopEntry(execPath = process.execPath) {
       '[Desktop Entry]',
       'Type=Application',
       'Name=dsh-pet',
-      'Comment=DSH 桌面宠物（开机自启）',
+      'Comment=DSH デスクトップペット（自動起動）',
       `Exec=${autostartExec(execPath)}`,
       'Terminal=false',
       'X-GNOME-Autostart-enabled=true',

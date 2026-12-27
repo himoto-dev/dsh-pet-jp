@@ -35,7 +35,7 @@ test('a pending external balance query times out and the next refresh can succee
     ok: false,
     provider: 'timeout-recovery',
     reason: 'fetch-error',
-    message: '余额查询超时（20 秒），请稍后重试',
+    message: '残高の取得がタイムアウトしました（20 秒）。しばらくしてからお試しください',
   });
   assert.deepEqual(await queryBalance('timeout-recovery', async () => undefined), success('timeout-recovery'));
   assert.equal(calls, 2);

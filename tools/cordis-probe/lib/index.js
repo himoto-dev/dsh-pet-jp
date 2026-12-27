@@ -1,16 +1,19 @@
 /**
- * dsh-cordis-probe 的宿主半侧：把 `petApi7340` 宿侧四个分组的 mock 实现全部装上，装上即注册。
+ * dsh-cordis-probe のホスト側：`petApi7340` ホスト側 4 グループの mock 実装をすべて組み込み、
+ * 組み込むと即登録します。
  *
- * - `balance` —— 五个 mock 服务商（三种内置形态 + 两种自定义多页），验证余额气泡展示层；
- * - `voice`   —— 一个 mock 合成（固定提示音），验证 `voice.register`；
- * - `speech`  —— 一个 mock 识别（回带字节数的假文字），验证 `speech.register`；
- * - `memory`  —— 一个 mock 对话（召回 + 生成 + 接收 + 碎碎念生成四个环节全给），验证 `memory.register`。
+ * - `balance` —— mock 残高プロバイダー 5 件（組み込み 3 形態 + カスタム複数ページ 2 件）で残高ふきだしの表示層を検証；
+ * - `voice`   —— mock 音声合成 1 件（固定の通知音）で `voice.register` を検証；
+ * - `speech`  —— mock 音声認識 1 件（バイト数付きのダミー文字列を返す）で `speech.register` を検証；
+ * - `memory`  —— mock 会話 1 件（recall + generate + capture + ひとりごと生成の 4 段階をすべて提供）で `memory.register` を検証。
  *
- * 另有两项 DSH 既有要求：余额服务商要先经 `registerConfigurableProviders` 进模型目录、
- * 再经 `registerAdapter` 挂路由，才能在设置页被选中 —— 那不是 dsh-pet 的接口。
+ * ほかに DSH 側の既存要件が 2 つあります：残高プロバイダーは先に `registerConfigurableProviders` で
+ * モデルカタログへ入り、次に `registerAdapter` でルートを割り当てて初めて設定ページで選べます。
+ * これは dsh-pet の API ではありません。
  *
- * 没有开关：装上就注册，想停用就禁用插件。**注册 ≠ 生效** —— 语音、识别、对话都要在设置页
- * 把对应下拉选中（或配置里写 id）才真正接管，余额服务商则要选中并触发生成。
+ * スイッチなし：組み込むと登録され、止めたいときはプラグインを無効にします。**登録 ≠ 有効** ——
+ * 音声・音声認識・会話は、設定ページで対応するドロップダウンを選ぶ（または設定に id を書く）
+ * までは実際には引き継がず、残高プロバイダーは選んで取得を発生させて初めて使われます。
  *
  * @module dsh-cordis-probe
  */
@@ -20,36 +23,36 @@ import { createMockMemoryProvider } from './mock-memory.js';
 import { createMockSpeechProvider } from './mock-speech.js';
 import { createMockVoiceProvider } from './mock-voice.js';
 
-/** Cordis 插件名（诊断与日志里显示）。 */
+/** Cordis プラグイン名（診断とログに表示）。 */
 export const name = 'cordis-probe';
 
 /**
- * 依赖声明：Cordis 会等这些服务就绪后再执行 `apply`。
- * 缺少 `inject` 时 `apply` 会在服务提供之前跑，`ctx.get` 全部拿不到（已实测）。
+ * 依存の宣言：Cordis はこれらのサービスが準備できてから `apply` を実行します。
+ * `inject` がないと `apply` がサービスの提供前に動き、`ctx.get` がすべて undefined になります（実測済み）。
  */
 export const inject = ['llm', 'petApi7340'];
 
-/** 模型选择器与设置页里显示的名字。 */
+/** モデル選択肢と設定ページに表示する名前。 */
 const DISPLAY_NAMES = {
-  'mock-windows': 'Mock 三窗口额度',
-  'mock-money': 'Mock 账户余额',
-  'mock-points': 'Mock 积分',
-  'mock-custom-kinds': 'Mock 自定义（4 页复刻三种形态）',
-  'mock-custom-fancy': 'Mock 自定义（3 页复杂布局）',
+  'mock-windows': 'Mock 3 枠の利用量',
+  'mock-money': 'Mock アカウント残高',
+  'mock-points': 'Mock ポイント',
+  'mock-custom-kinds': 'Mock カスタム（4 ページ・3 形態の再現）',
+  'mock-custom-fancy': 'Mock カスタム（3 ページ・複雑なレイアウト）',
 };
 
-/** 设置页里这几个 mock 服务商所属的命名空间（没有配置项，只用于渲染卡片）。 */
+/** 設定ページでこの mock プロバイダーが属する名前空間（設定項目はなく、カードの描画のみに使用）。 */
 const SETTINGS_NS = 'llm-cordis-probe';
 
 /**
- * 装上全部 mock 实现。
+ * mock 実装をすべて組み込みます。
  *
- * @param ctx - 宿主 Cordis 上下文；`llm` 与 `petApi7340` 由 inject 保证在场。
+ * @param ctx - ホストの Cordis コンテキスト。`llm` と `petApi7340` は inject により存在が保証されます。
  */
 export function apply(ctx) {
   const ids = MOCK_BALANCE_PROVIDERS.map((p) => p.id);
 
-  // 1) 设置页的模型目录
+  // 1) 設定ページのモデルカタログ
   try {
     ctx.effect(() =>
       ctx.llm.registerConfigurableProviders(
@@ -62,58 +65,58 @@ export function apply(ctx) {
       ),
     );
   } catch (e) {
-    warn('模型目录', e);
+    warn('モデルカタログ', e);
   }
 
-  // 2) 模型路由：让这些 id 能在选择器里选中，并广告一个模型
+  // 2) モデルルート：これらの id を選択肢で選べるようにし、モデルを 1 つ告知する
   try {
     ctx.effect(() => ctx.llm.registerAdapter(ids, createMockAdapter(DISPLAY_NAMES)));
   } catch (e) {
-    warn('模型路由', e);
+    warn('モデルルート', e);
   }
 
   const api = ctx.get('petApi7340', false);
   if (!api) return;
 
-  // 3) 余额：五个服务商
+  // 3) 残高：5 プロバイダー
   for (const def of MOCK_BALANCE_PROVIDERS) {
     if (!api.balance) break;
     try {
       ctx.effect(() => api.balance.register(def));
     } catch (e) {
-      warn('余额服务商 ' + def.id, e);
+      warn('残高プロバイダー ' + def.id, e);
     }
   }
 
-  // 4) 语音合成：固定提示音
+  // 4) 音声合成：固定の通知音
   if (api.voice) {
     try {
       ctx.effect(() => api.voice.register(createMockVoiceProvider()));
     } catch (e) {
-      warn('语音合成', e);
+      warn('音声合成', e);
     }
   }
 
-  // 5) 语音识别：回带字节数的假文字
+  // 5) 音声認識：バイト数付きのダミー文字列を返す
   if (api.speech) {
     try {
       ctx.effect(() => api.speech.register(createMockSpeechProvider()));
     } catch (e) {
-      warn('语音识别', e);
+      warn('音声認識', e);
     }
   }
 
-  // 6) 对话：召回 + 生成 + 接收 + 碎碎念生成四个环节都实现
+  // 6) 会話：recall + generate + capture + ひとりごと生成の 4 段階をすべて実装
   if (api.memory) {
     try {
       ctx.effect(() => api.memory.register(createMockMemoryProvider()));
     } catch (e) {
-      warn('对话实现', e);
+      warn('会話実装', e);
     }
   }
 }
 
-/** 注册失败不该让整个探针起不来：记一行日志即可。 */
+/** 登録の失敗でプローブ全体が起動できない事態は避けます：ログを 1 行残すだけで十分です。 */
 function warn(what, e) {
-  console.warn('[cordis-probe] 注册失败 ' + what + '：' + (e instanceof Error ? e.message : String(e)));
+  console.warn('[cordis-probe] 登録に失敗しました ' + what + '：' + (e instanceof Error ? e.message : String(e)));
 }

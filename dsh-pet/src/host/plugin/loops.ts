@@ -1,7 +1,7 @@
 /**
- * 轮询循环：余额定时刷新与碎碎念定时触发，随插件卸载一并停止。
+ * ポーリングループ：残高の定時更新とひとりごとの定時トリガー。プラグインのアンロードで一緒に停止します。
  *
- * 不实现取数与文案（归 balance-poll / chat-memory），只负责节奏与生命周期。
+ * 取得や文言の実装は担当しません（balance-poll / chat-memory）。リズムとライフサイクルだけを担当します。
  * @module dsh-pet/src/host/plugin/loops
  */
 import { findPetInstance, flattenPetList, readAllConfig } from '../config.ts';
@@ -15,18 +15,18 @@ import type { PetLookup } from './pet-lookup.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
 
-/** 梦话周期的兜底值（秒）：配置里 eventsRefreshSec.sleepTalk 缺失/非法时用它。 */
+/** 寝言周期のフォールバック値（秒）：設定の eventsRefreshSec.sleepTalk が欠落・不正のときに使います。 */
 const SLEEP_TALK_DEFAULT_SEC = 60;
 
-/** 错峰队列里相邻两只之间的间隔（ms）：同拍到点的宠物依次开口，才会错开冒泡与语音。 */
+/** 時刻をずらすキューで隣り合う 2 匹の間隔（ms）：同じ拍に到着したペットは順に話し、吹き出しと音声をずらします。 */
 const WHISPER_STAGGER_MS = 10_000;
 
-/** 错峰队列上限：6 只 × 10s = 60s，正好覆盖最短周期，队列不会追着拍跑。 */
+/** 時刻をずらすキューの上限：6 匹 × 10 秒 = 60 秒で最短周期にちょうど収まり、キューが拍を追い越しません。 */
 const WHISPER_QUEUE_MAX = 6;
 
-/** 轮询循环的输入。 */
+/** ポーリングループの入力。 */
 export type LoopsInput = {
-  /** 宿主上下文（apply 收到的那一个）。 */
+  /** ホストコンテキスト（apply が受け取ったもの）。 */
   ctx: HostContext;
 } & Pick<BalancePoll, 'balancePeriodSec'> &
   Pick<HostSetup, 'configPaths'> &
@@ -41,7 +41,7 @@ export type LoopsInput = {
   Pick<BalancePoll, 'whisperPeriodSec'> &
   Pick<HostSetup, 'pageVisibility'>;
 
-/** 注册轮询循环；返回的清理函数由 ctx.effect 收集。 */
+/** ポーリングループを登録します。返すクリーンアップ関数は ctx.effect が集めます。 */
 export function registerLoops(deps: LoopsInput): void {
   const {
     ctx,
@@ -59,23 +59,25 @@ export function registerLoops(deps: LoopsInput): void {
     whisperPeriodSec,
   } = deps;
 
-  // 页面可见性只会在「读」的时候才发现过期（没人上报就没有事件可挂），所以过期日志挂在读口上：
-  // 只记「上一拍还可见、这一拍因过期而不可见」那一次，之后由每拍汇总行带上跳过原因。
-  // 两个循环共用这一份观测，免得梦话循环先发现时再记一条。
+  // ページ可視性は「読む」ときに初めて期限切れが分かります（誰も報告しなければイベントを掛けられないため）、期限切れログは読み取り口に付けます。
+  // 「前の拍は見えていたが、この拍は期限切れで見えない」その 1 回だけ記録し、あとは各拍のサマリー行にスキップ理由を載せます。
+  // 2 つのループでこの観測を共有し、寝言ループが先に気づいたときに二重に記録しないようにします。
   let observedPageVisible = pageVisibility.read().visible;
 
-  /** 读本拍的页面可见性；过期翻转那一拍记一条日志。 */
+  /** この拍のページ可視性を読みます。期限切れで反転した拍だけログを 1 行残します。 */
   function pageVisibleNow(): boolean {
     const { visible, expired } = pageVisibility.read();
     if (observedPageVisible && !visible && expired) {
-      log.info(`[dsh-pet] 页面可见性已过期（${PAGE_VISIBLE_TTL_MS / 1000}s 无上报），自动碎碎念与梦话暂停`);
+      log.info(
+        `[dsh-pet] ページ可視性の期限切れ（${PAGE_VISIBLE_TTL_MS / 1000} 秒報告なし）、自動ひとりごとと寝言を一時停止`,
+      );
     }
     observedPageVisible = visible;
     return visible;
   }
 
-  // 余额周期刷新：host 侧唯一定时器。周期每次重新读配置 eventsRefreshSec.balance，改了下一拍跟上。
-  // 没有任何启用余额的宠物时跳过查询：尊重配置，不白花外部 API 调用。
+  // 残高周期更新：host 側の唯一のタイマー。周期は毎回 eventsRefreshSec.balance を読み直し、変更は次の拍から反映します。
+  // 残高有効のペットが 1 匹もいなければ問い合わせをスキップ：設定を尊重し、外部 API を無駄に呼びません。
   ctx.effect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -88,52 +90,52 @@ export function registerLoops(deps: LoopsInput): void {
       try {
         const cfg = readAllConfig(configPaths);
         sec = balancePeriodSec(cfg);
-        // 没有任何「醒着且启用余额」的宠物 → 不查（省外部调用）：睡着的宠物不看不听，
-        // 拉了也只会白花一次外部 API；配置改了或醒了，下一拍自然跟上。
+        // 「起きていて残高有効」のペットが 1 匹もいなければ問い合わせません（外部呼び出し節約）：眠っているペットは見ず聞かず、
+        // 取得しても外部 API を 1 回無駄に使うだけです。設定が変わったか起きた次の拍で自然に追いつきます。
         const pets = flattenPetList(cfg);
         if (pets.some((p) => p.balanceEnabled === true && !sleep.sleeping(String(p.id ?? '')))) {
           await refreshBalance();
         } else {
-          log.info('[dsh-pet] 余额周期跳过：没有醒着且启用余额的宠物');
+          log.info('[dsh-pet] 残高周期をスキップ：起きていて残高が有効なペットがいません');
         }
       } catch (e) {
-        // 读配置抛错 = 安装损坏（readAllConfig 只在内置默认缺失/损坏时抛，用户层写坏只会告警回退）：
-        // 不再重排——每 30 分钟重试一次没有意义，而且会白占一个常驻定时器。留一行 warn：这条路径
-        // 会让余额周期永久停摆，不打日志就与「查了但没变化」无法区分。
+        // 設定読み込みで例外 = インストール破損（readAllConfig は内蔵既定の欠落・破損時のみ投げ、ユーザー層の破損は警告してフォールバックするだけ）：
+        // 再スケジュールしません。30 分ごとに再試行しても意味がなく、常駐タイマーを無駄に占有するだけです。warn を 1 行残します：
+        // この経路は残高周期を永久に止めるので、ログがないと「取得したが変化なし」と区別できません。
         log.warn(
-          '[dsh-pet] 余额周期读配置失败，周期刷新已停止（重启 DSH 后恢复）：' +
+          '[dsh-pet] 残高周期の設定読み込みに失敗し、周期更新を停止しました（DSH を再起動すると復旧）：' +
             (e instanceof Error ? e.message : String(e)),
         );
         return;
       }
       arm(sec);
     }
-    void tick(); // 启动即拉一次，不等第一个周期
+    void tick(); // 起動直後に 1 回取得し、最初の周期を待ちません
     return () => {
       disposed = true;
       if (timer !== null) clearTimeout(timer);
     };
   }, 'dsh-pet: balance poll');
 
-  // 碎碎念周期：host 侧调度。一拍 = 读一次配置 + 把「到点」的宠物排进错峰队列；下一拍按最短周期排。
-  // 用固定拍 + 逐宠物比对 lastWhisperAt，而不是每宠一个定时器：宠物随配置增删、周期随条目改，
-  // 固定拍天然跟上，不用维护一堆定时器的生命周期。
+  // ひとりごと周期：host 側のスケジュール。1 拍 = 設定を 1 回読み、「時刻が来た」ペットをずらしキューへ入れる。次の拍は最短周期で予約します。
+  // 固定拍＋ペットごとの lastWhisperAt 比較で、ペットごとのタイマーは作りません：設定でペットが増減し周期が変わっても
+  // 固定拍が自然に追従し、多数のタイマーのライフサイクルを管理せずに済みます。
   ctx.effect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    /** 待发布的宠物（FIFO）；一次只发一只，两只之间隔 {@link WHISPER_STAGGER_MS}。 */
+    /** 公開待ちのペット（FIFO）。1 回で 1 匹だけ公開し、2 匹の間は {@link WHISPER_STAGGER_MS} 隔てます。 */
     const pending: string[] = [];
-    /** 队列内相邻两只之间的等待句柄；与拍定时器分开计，两者都要在卸载时清掉。 */
+    /** キュー内で隣り合う 2 匹の待機ハンドル。拍タイマーとは別に数え、どちらもアンロード時に片付けます。 */
     let drainTimer: ReturnType<typeof setTimeout> | null = null;
 
-    /** 是否已经有一只正在生成；同一时刻只允许一只，否则两只仍会同时写出气泡。 */
+    /** すでに 1 匹が生成中か。同時刻に 1 匹だけ許可し、2 匹が同時に吹き出しを書くのを防ぎます。 */
     let pumping = false;
 
     /**
-     * 从队列取下一只发布，等它写完再隔一个间隔发下一只。
+     * キューから次の 1 匹を取り出して公開し、書き終わってから間隔を置いて次の 1 匹を公開します。
      *
-     * 间隔从「文字真的写进状态」算起，而不是从发起点算：单次生成耗时在 3–15 秒之间波动，
-     * 从发起点算的固定间隔会被慢的那只吃掉，两只又撞到一起。
+     * 間隔は「テキストが実際に状態へ書かれた」時点から数え、開始時点からは数えません：1 回の生成は 3〜15 秒で変動し、
+     * 開始時点から数えた固定間隔は遅いほうに食われるため、2 匹がまた重なります。
      */
     async function pump(): Promise<void> {
       if (disposed || pumping || drainTimer !== null) return;
@@ -141,10 +143,10 @@ export function registerLoops(deps: LoopsInput): void {
       if (petId === undefined) return;
       pumping = true;
       try {
-        // kind=whisper 让生成侧按 voiceWhisperEnabled 决定要不要带 voiceTo。
+        // kind=whisper で生成側が voiceWhisperEnabled に従って voiceTo を付けるか決めます。
         await publishWhisper(petId, undefined, undefined, 'whisper');
       } catch {
-        // 单只失败不挡住后面的宠物：原因已经由 publishWhisper 记过日志。
+        // 1 匹の失敗で後ろのペットを止めません：理由は publishWhisper が既にログに記録しています。
       } finally {
         pumping = false;
       }
@@ -166,7 +168,7 @@ export function registerLoops(deps: LoopsInput): void {
         const now = Date.now();
         const pageVisible = pageVisibleNow();
         let min = Infinity;
-        // 每一拍的账：检查几只、到点几只、没到点几只、跳过几只（带原因）。只用于日志，调度行为不变。
+        // 毎拍の集計：確認した数、到着した数、未到着の数、スキップした数（理由付き）。ログ専用で、スケジュール動作は変えません。
         let checked = 0;
         let due = 0;
         let notDue = 0;
@@ -174,8 +176,8 @@ export function registerLoops(deps: LoopsInput): void {
         for (const pet of flattenPetList(cfg)) {
           const petId = String(pet.id ?? '');
           if (!petId) continue;
-          // petId 就是从同一份 cfg 拍平出来的，所以必然命中（findPetInstance 与 flattenPetList
-          // 搜索同一集合）；查不到只可能是两者口径漂移——跳过这一拍，不猜也不兜底 main。
+          // petId は同じ cfg を平坦化したものなので必ず一致します（findPetInstance と flattenPetList
+          // は同じ集合を検索）。見つからないのは方針がずれた場合だけなので、この拍をスキップし、推測も main へのフォールバックもしません。
           const found = findPetInstance(cfg, petId);
           if (!found) continue;
           checked += 1;
@@ -185,13 +187,15 @@ export function registerLoops(deps: LoopsInput): void {
             whisperPeriodSec(found.conf),
           );
           if (!schedule.enabled) {
-            // 两种「没启用」分开记：宠物自己关掉，与独立模式 AI 未就绪，处理方式完全不同
-            skipped.push(petId + ': ' + (pet.whisperEnabled === true ? '独立模式 AI 未就绪' : 'whisperEnabled=false'));
+            // 2 種類の「未有効」を分けて記録：ペット自身がオフか、スタンドアロン AI が未準備かで対処がまったく違います
+            skipped.push(
+              petId + ': ' + (pet.whisperEnabled === true ? 'スタンドアロン AI が未準備' : 'whisperEnabled=false'),
+            );
             continue;
           }
-          // 配置上不显示的宠物不生成：用户选「都不显示」就是不用了，后台继续调模型纯属白烧额度（#237）。
-          // 放在 min 之前：不可见的宠物也不该把整拍的周期拖住。不推进 lastWhisperAt——
-          // 与占用锁同一口径，重新可见后下一拍立刻补一句。
+          // 設定上非表示のペットは生成しません：ユーザーが「どこにも表示しない」を選んだのは使わないという意味で、裏でモデルを呼び続けるのはクレジットの無駄です（#237）。
+          // min の前：見えないペットが拍全体の周期を引き止めるべきではありません。lastWhisperAt は進めません——
+          // 占有ロックと同じ方針で、再表示後の次の拍ですぐ 1 句補います。
           const display = String(pet.display ?? '');
           if (!isDisplayed(display)) {
             skipped.push(petId + ': display=none');
@@ -203,59 +207,59 @@ export function registerLoops(deps: LoopsInput): void {
             notDue += 1;
             continue;
           }
-          // 页面不可见：只有 display=web 会因此停口（桌宠自己的桌面小窗不在这个页面里，不受影响）。
-          // 与上面的 display=none / 占用锁 / 睡觉相反——这里跳过要推进计时：恢复后重新等满一个周期，
-          // 而不是一回到前台就补一句。
+          // ページが見えない：display=web だけがこれで止まります（デスクトップペットの小窓はこのページになく影響なし）。
+          // 上の display=none／占有ロック／睡眠と逆で、ここでのスキップはタイマーを進めます：復帰後に周期を丸ごと待ち直し、
+          // 前面へ戻った瞬間に 1 句補うことはしません。
           if (shouldSkipForHiddenPage(display, pageVisible)) {
-            skipped.push(petId + ': 页面不可见');
+            skipped.push(petId + ': ページが見えません');
             lastWhisperAt.set(petId, now);
             continue;
           }
-          // 占用锁：这只宠物被占用时跳过这一拍——不生成也不补（碎碎念是瞬时事件，过期即弃），
-          // 且不推进 lastWhisperAt：锁一放开，下一拍就该照常说。
-          // 只挡这一处 per-pet 来源；全局段（balance / workStatus）由渲染端按宠物忽略——
-          // 宿主跳过写入会连带静音别的宠物。
+          // 占有ロック：このペットが占有中のときはこの拍をスキップ——生成も補わず（ひとりごとは瞬時のイベントで、期限切れは捨てる）、
+          // lastWhisperAt も進めません：ロックが解けたら次の拍で普通に話します。
+          // ここで止めるのは per-pet のこの経路だけ。全体セクション（balance / workStatus）はレンダラーがペットごとに無視します——
+          // ホスト側で書き込みを飛ばすと他のペットまでミュートになってしまいます。
           if (lock.locked(petId)) {
-            skipped.push(petId + ': 占用锁跳过');
+            skipped.push(petId + ': 占有ロックでスキップ');
             continue;
           }
-          // 睡觉：不生成、也不推进 lastWhisperAt——醒来的下一拍立刻补一句，与占用锁同一口径。
+          // 睡眠：生成せず lastWhisperAt も進めません——起きた次の拍で即補う、占有ロックと同じ方針です。
           if (sleep.sleeping(petId)) {
-            skipped.push(petId + ': 睡觉中');
+            skipped.push(petId + ': 睡眠中');
             continue;
           }
-          // 队列有上限：宠物多、周期短时宁可这一拍少说几句，也不让错峰追着下一拍跑。
+          // キューに上限：ペットが多く周期が短いときは、この拍に話す数を減らしても、ずらしキューが次の拍を追い越さないようにします。
           if (pending.length >= WHISPER_QUEUE_MAX) {
-            skipped.push(petId + ': 错峰队列已满');
+            skipped.push(petId + ': ずらしキューが満杯');
             continue;
           }
           due += 1;
-          // 在调度时记：排队不改变周期语义，单只仍然每 sec 秒一句。
+          // スケジュール時に記録：並ぶことは周期の意味を変えず、1 匹は依然 sec 秒ごとに 1 句です。
           lastWhisperAt.set(petId, now);
-          log.info(`[dsh-pet] 碎碎念到点 pet=${petId}（周期 ${sec}s），入队待发`);
+          log.info(`[dsh-pet] ひとりごと到着 pet=${petId}（周期 ${sec}s）、キューに入れて公開待ち`);
           pending.push(petId);
         }
-        void pump(); // 本拍到点的宠物开始逐只发布
+        void pump(); // この拍到着のペットを 1 匹ずつ公開開始
         if (Number.isFinite(min)) next = min;
-        // 每拍一行汇总：调度是否还在跑、下一拍多久、为什么跳过，全在这一行里（300s 一条，量可忽略）
+        // 毎拍 1 行の集計：スケジュールが動いているか、次はいつか、なぜスキップしたかが全部この行に入ります（300 秒に 1 件で量は無視できる）。
         log.info(
-          `[dsh-pet] 碎碎念调度：检查 ${checked} 只 → 到点 ${due}、未到点 ${notDue}、跳过 ${skipped.length}` +
-            (due > 1 ? `；${due} 只按 ${WHISPER_STAGGER_MS / 1000}s 间隔依次说` : '') +
+          `[dsh-pet] ひとりごとスケジュール：確認 ${checked} 匹 → 到着 ${due}、未到着 ${notDue}、スキップ ${skipped.length}` +
+            (due > 1 ? `；${due} 匹を ${WHISPER_STAGGER_MS / 1000}s 間隔で順に話します` : '') +
             (skipped.length > 0 ? `（${skipped.join('；')}）` : '') +
-            `；下一拍 ${next}s`,
+            `；次の拍 ${next}s`,
         );
       } catch (e) {
-        // 读配置抛错 = 安装损坏（同余额定时器）：不再重排，别白占常驻句柄。
-        // 但必须留一行 warn：这条路径会让自动碎碎念永久停摆。
+        // 設定読み込みで例外 = インストール破損（残高タイマーと同じ）：再スケジュールせず、常駐ハンドルを無駄に占有しません。
+        // ただし warn を 1 行残します：この経路は自動ひとりごとを永久に止めます。
         log.warn(
-          '[dsh-pet] 碎碎念调度读配置失败，自动碎碎念已停止（重启 DSH 后恢复）：' +
+          '[dsh-pet] ひとりごとスケジュールの設定読み込みに失敗し、自動ひとりごとを停止しました（DSH を再起動すると復旧）：' +
             (e instanceof Error ? e.message : String(e)),
         );
         return;
       }
       arm(next);
     }
-    void tick(); // 启动即生成一次，不等第一个周期
+    void tick(); // 起動直後に 1 回生成し、最初の周期を待ちません
     return () => {
       disposed = true;
       if (timer !== null) clearTimeout(timer);
@@ -263,12 +267,12 @@ export function registerLoops(deps: LoopsInput): void {
     };
   }, 'dsh-pet: whisper poll');
 
-  // 梦话周期：只对正在睡的宠物，按各自条目的 eventsRefreshSec.sleepTalk 排。
-  // 与碎碎念同一个形态（固定拍 + 逐宠物比对 lastAt），宠物增删与周期改动天然跟上。
+  // 寝言周期：眠っているペットだけを、各エントリの eventsRefreshSec.sleepTalk で予約します。
+  // ひとりごとと同じ形（固定拍＋ペットごとの lastAt 比較）で、ペットの増減や周期変更にも自然に追従します。
   ctx.effect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    /** petId → 上一次说梦话的时刻；醒来不清，下次睡着时按周期自然接着算。 */
+    /** petId → 前回寝言を言った時刻。起きても消さず、次に眠ったときは周期で自然に続きから計算します。 */
     const lastTalkAt = new Map<string, number>();
     function arm(sec: number): void {
       if (disposed) return;
@@ -284,23 +288,23 @@ export function registerLoops(deps: LoopsInput): void {
         for (const petId of sleep.ids()) {
           const found = findPetInstance(cfg, petId);
           if (!found) continue;
-          // 与碎碎念同口径：关掉碎碎念的宠物不再有任何后台生成，配置上不显示的也不生成（#237）。
-          // 放在 min 之前：被跳过的宠物不该把整拍的周期拖住。不推进 lastTalkAt——重新可见后下一拍立刻补一句。
+          // ひとりごとと同じ方針：ひとりごとをオフにしたペットは裏で何も生成せず、設定上非表示のペットも生成しません（#237）。
+          // min の前：スキップしたペットが拍全体の周期を引き止めるべきではありません。lastTalkAt は進めません——再表示後の次の拍ですぐ 1 句補います。
           if (!shouldSleepTalk(found.pet)) continue;
           const sec = sleepTalkPeriodSec(found.conf);
           min = Math.min(min, sec);
           if (now - (lastTalkAt.get(petId) ?? 0) < sec * 1000) continue;
           lastTalkAt.set(petId, now);
-          // 与碎碎念同一口径：页面没人看就不说，跳过也推进计时（恢复后不补一句）。
+          // ひとりごとと同じ方針：ページを見ている人がいなければ話さず、スキップでもタイマーを進めます（復帰後に補いません）。
           if (shouldSkipForHiddenPage(String(found.pet.display ?? ''), pageVisible)) continue;
-          // 不 await：生成要几秒，别把调度拍拖住
+          // await しない：生成に数秒かかるので、スケジュールの拍を引き止めません
           void publishSleepTalk(petId).catch(() => {});
         }
         if (Number.isFinite(min)) next = min;
       } catch (e) {
-        // 读配置抛错 = 安装损坏：停止本循环并留一行日志（与另外两个循环同一口径）
+        // 設定読み込みで例外 = インストール破損：このループを止めてログを 1 行残します（他の 2 ループと同じ方針）
         log.warn(
-          '[dsh-pet] 梦话调度读配置失败，说梦话已停止（重启 DSH 后恢复）：' +
+          '[dsh-pet] 寝言スケジュールの設定読み込みに失敗し、寝言を停止しました（DSH を再起動すると復旧）：' +
             (e instanceof Error ? e.message : String(e)),
         );
         return;
@@ -316,13 +320,13 @@ export function registerLoops(deps: LoopsInput): void {
 }
 
 /**
- * 这只宠物这一刻该不该说梦话。
+ * このペットはこの瞬間に寝言を言うべきか。
  *
- * 两道判定与碎碎念同口径：宠物自己关掉碎碎念就不再有任何后台生成；配置上不显示的
- * 宠物也不生成——用户选「都不显示」就是不用了，后台继续调模型纯属白烧额度（#237）。
+ * 2 つの判定はひとりごとと同じ方針：ペット自身がひとりごとをオフにしたら裏で何も生成せず、設定上非表示の
+ * ペットも生成しません——ユーザーが「どこにも表示しない」を選んだのは使わないという意味で、裏でモデルを呼び続けるのはクレジットの無駄です（#237）。
  *
- * @param pet - 成品配置拍平后的宠物条目。
- * @returns 两道判定都通过时为 true。
+ * @param pet - 完成設定を平坦化したペット項目。
+ * @returns 2 つの判定をどちらも通過したら true。
  * @internal
  */
 export function shouldSleepTalk(pet: Record<string, unknown>): boolean {
@@ -330,7 +334,7 @@ export function shouldSleepTalk(pet: Record<string, unknown>): boolean {
   return isDisplayed(String(pet.display ?? ''));
 }
 
-/** 梦话周期（秒）：条目级 eventsRefreshSec.sleepTalk，读不到按 60 兜底（与配置注释同一口径）。 */
+/** 寝言周期（秒）：エントリの eventsRefreshSec.sleepTalk。読めなければ 60 にフォールバック（設定コメントと同じ方針）。 */
 function sleepTalkPeriodSec(conf: Record<string, unknown>): number {
   const table = conf.eventsRefreshSec as Record<string, unknown> | undefined;
   return clampPeriodSec(table?.sleepTalk, SLEEP_TALK_DEFAULT_SEC);

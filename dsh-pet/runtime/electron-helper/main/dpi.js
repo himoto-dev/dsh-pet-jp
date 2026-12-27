@@ -177,7 +177,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
       }
     } catch (error) {
       console.error(
-        '[dsh-pet-desktop-helper] dpi 探测失败，按不补偿继续:',
+        '[dsh-pet-desktop-helper] DPI プローブに失敗しました。補正なしで続行します:',
         String(error && error.message ? error.message : error),
       );
       PRIMARY_SCALE = 0;

@@ -19,7 +19,7 @@ const providers = new Map<string, BalanceProvider>();
  */
 export function registerBalanceProvider(def: BalanceProvider): () => void {
   validateBalanceProvider(def);
-  if (providers.has(def.id)) throw new TypeError(`provider id 已被注册: ${def.id}`);
+  if (providers.has(def.id)) throw new TypeError(`プロバイダー ID はすでに登録されています: ${def.id}`);
   providers.set(def.id, def);
   return () => {
     if (providers.get(def.id) === def) providers.delete(def.id);

@@ -46,7 +46,7 @@ describe('工具条 —— 按钮清单', () => {
 
 describe('工具条 —— 包裹类（粗体 / 斜体）', () => {
   test('空选区：插入占位文字并选中它', () => {
-    assert.equal(run('bold', '前缀|后缀'), '前缀**[粗体]**后缀');
+    assert.equal(run('bold', '前缀|后缀'), '前缀**[太字]**后缀');
     assert.equal(run('italic', '前缀|后缀'), '前缀*[斜体]*后缀');
   });
 
@@ -110,7 +110,7 @@ describe('工具条 —— 行前缀（列表 / 引用）', () => {
 describe('工具条 —— 代码', () => {
   test('不含换行 → 行内代码', () => {
     assert.equal(run('code', '用 [npm i] 装'), '用 `[npm i]` 装');
-    assert.equal(run('code', '用 | 装'), '用 `[代码]` 装');
+    assert.equal(run('code', '用 | 装'), '用 `[コード]` 装');
   });
 
   test('含换行 → 围栏块，并选中块内原文', () => {
@@ -123,8 +123,8 @@ describe('工具条 —— 链接', () => {
     assert.equal(run('link', '看[文档]吧'), '看[文档]([https://])吧');
   });
 
-  test('空选区：插入「链接文字」占位', () => {
-    assert.equal(run('link', '看|吧'), '看[链接文字]([https://])吧');
+  test('空选区：插入「リンクテキスト」占位', () => {
+    assert.equal(run('link', '看|吧'), '看[リンクテキスト]([https://])吧');
   });
 });
 
@@ -138,6 +138,6 @@ describe('工具条 —— 选区越界', () => {
 
   test('end 小于 start 时按空选区处理', () => {
     const result = applyMarkdownAction('bold', { text: '甲乙', start: 2, end: 1 });
-    assert.equal(result.text, '甲乙**粗体**');
+    assert.equal(result.text, '甲乙**太字**');
   });
 });

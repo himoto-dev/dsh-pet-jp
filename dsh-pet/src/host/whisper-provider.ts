@@ -1,6 +1,6 @@
 /**
- * 第三方碎碎念生成适配：调用选中对话实现的可选 `whisper` 节点，未提供时回到内置生成。
- * 只负责构造入参、超时与结果校验；人设、配图、气泡与语音仍由碎碎念骨架负责。
+ * 第三者のひとりごと生成アダプタ：選択中の会話実装の任意ノード `whisper` を呼び、なければ内蔵生成に戻ります。
+ * 引数の組み立て、タイムアウト、結果の検証だけを担当。ペルソナ、画像、吹き出し、音声はひとりごとの骨格が担当します。
  * @module dsh-pet/src/host/whisper-provider
  */
 import type { ChatGenerateInput } from './chat.ts';
@@ -14,23 +14,23 @@ import {
   type WhisperTrigger,
 } from './whisper.ts';
 
-/** 一次碎碎念生成所需的选择结果、上下文与请求。 */
+/** ひとりごとを 1 回生成するために必要な選択結果、コンテキスト、リクエスト。 */
 export interface WhisperReplyInput {
-  /** 当前宠物选中的对话实现。 */
+  /** 現在のペットが選んだチャット実装。 */
   readonly provider: ChatMemoryProvider;
-  /** 宿主上下文；未接管时供内置生成使用。 */
+  /** ホストコンテキスト。引き受けられないとき内蔵生成が使います。 */
   readonly ctx: ChatGenerateInput['ctx'];
-  /** 核心已经组装好的本次请求。 */
+  /** コアが組み立て済みの今回のリクエスト。 */
   readonly request: WhisperRequest;
-  /** 目标宠物 id。 */
+  /** 対象ペットの id。 */
   readonly petId: string;
-  /** 触发来源。 */
+  /** トリガー元。 */
   readonly kind: WhisperTrigger;
-  /** 单次超时（ms）；缺省使用内置碎碎念的 30 秒上限。 */
+  /** 1 回のタイムアウト（ms）。省略時は内蔵ひとりごとの 30 秒上限。 */
   readonly timeoutMs?: number;
 }
 
-/** 构造第三方生成入参：只在有值时放入可选字段，避免把显式 undefined 传出去。 */
+/** 第三者の生成入力を構築：値があるときだけ任意フィールドを入れ、明示的な undefined を渡さないようにします。 */
 function providerInputFor(input: WhisperReplyInput): WhisperProviderInput {
   const { ctx, petId, kind, request } = input;
   return {
@@ -44,7 +44,7 @@ function providerInputFor(input: WhisperReplyInput): WhisperProviderInput {
   };
 }
 
-/** 解析第三方结果并去掉正文首尾空白；形状非法时返回 undefined。 */
+/** 第三者の結果を解析し本文の前後空白を除きます。形が不正なら undefined。 */
 function parseWhisperProviderResult(raw: unknown): WhisperProviderResult | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const result = raw as { ok?: unknown; text?: unknown; reason?: unknown; message?: unknown };
@@ -61,16 +61,16 @@ function parseWhisperProviderResult(raw: unknown): WhisperProviderResult | undef
     : { ok: false, reason: result.reason, message: result.message };
 }
 
-/** 构造取消信号到点时的超时失败结果。 */
+/** キャンセル信号が期限に達したときのタイムアウト失敗結果。 */
 function timeoutResult(timeoutMs: number): WhisperGenerateResult {
-  return { ok: false, reason: 'generate-error', message: `碎碎念生成超时（${timeoutMs}ms）` };
+  return { ok: false, reason: 'generate-error', message: `ひとりごとの生成がタイムアウトしました（${timeoutMs}ms）` };
 }
 
 /**
- * 调用当前实现声明的 `whisper` 生成一句；没声明就调用内置生成。
+ * 現在の実装が宣言した `whisper` を呼んで一言生成します。宣言がなければ内蔵生成を呼びます。
  *
- * @param input - 已选实现、上下文、请求、来源与可选超时。
- * @returns 核心可直接发布的文本与配图；第三方失败、超时或非法结果时不回退内置。
+ * @param input - 選択済み実装、コンテキスト、リクエスト、トリガー、任意のタイムアウト。
+ * @returns コアがそのまま公開できるテキストと画像。第三者の失敗・タイムアウト・不正な結果では内蔵へ戻しません。
  */
 export async function generateWhisperReply(input: WhisperReplyInput): Promise<WhisperGenerateResult> {
   const { provider, ctx, request } = input;
@@ -88,7 +88,7 @@ export async function generateWhisperReply(input: WhisperReplyInput): Promise<Wh
     ]);
     const result = parseWhisperProviderResult(raw);
     if (result === undefined) {
-      return { ok: false, reason: 'generate-error', message: `生成实现 ${provider.id} 返回了非法结果` };
+      return { ok: false, reason: 'generate-error', message: `生成実装 ${provider.id} が不正な結果を返しました` };
     }
     if (!result.ok) return result;
     return {
@@ -98,6 +98,6 @@ export async function generateWhisperReply(input: WhisperReplyInput): Promise<Wh
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: 'generate-error', message: `生成实现 ${provider.id} 失败：${message}` };
+    return { ok: false, reason: 'generate-error', message: `生成実装 ${provider.id} が失敗しました：${message}` };
   }
 }

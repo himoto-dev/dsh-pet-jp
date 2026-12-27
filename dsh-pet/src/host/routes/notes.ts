@@ -112,17 +112,23 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
       if (raw === null) return invalidJson();
 
       const title = has(raw, 'title') ? normalizeNoteTitle(raw.title) : DEFAULT_NOTE_TITLE;
-      if (title === null) return failResult('bad-request', `title 必须是不超过 ${NOTE_TITLE_MAX} 个字符的字符串`);
+      if (title === null)
+        return failResult('bad-request', `title は ${NOTE_TITLE_MAX} 文字以内の文字列で指定してください`);
       const noteBody = has(raw, 'body') ? normalizeNoteBody(raw.body) : '';
-      if (noteBody === null) return failResult('bad-request', `body 必须是不超过 ${NOTE_BODY_MAX} 个字符的字符串`);
+      if (noteBody === null)
+        return failResult('bad-request', `body は ${NOTE_BODY_MAX} 文字以内の文字列で指定してください`);
       const category = normalizeNoteCategory(raw.category);
       if (!category.ok)
-        return failResult('bad-request', `category 必须是不超过 ${NOTE_CATEGORY_MAX} 个字符的字符串或 null`);
+        return failResult(
+          'bad-request',
+          `category は ${NOTE_CATEGORY_MAX} 文字以内の文字列または null で指定してください`,
+        );
       const todoId = normalizeNoteTodoId(raw.todoId);
-      if (!todoId.ok) return failResult('bad-request', 'todoId 必须是字符串或 null');
-      if (!(await todoIdAccepted(deps, todoId.value))) return failResult('bad-request', 'todoId 指向的待办不存在');
+      if (!todoId.ok) return failResult('bad-request', 'todoId は文字列または null で指定してください');
+      if (!(await todoIdAccepted(deps, todoId.value)))
+        return failResult('bad-request', 'todoId が指す ToDo が存在しません');
       if (has(raw, 'isPinned') && typeof raw.isPinned !== 'boolean') {
-        return failResult('bad-request', 'isPinned 必须是布尔值');
+        return failResult('bad-request', 'isPinned は真偽値で指定してください');
       }
 
       const note = await notes.create({
@@ -137,7 +143,7 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
 
     // /notes/{id}：id 是实例内标识，不是文件路径；只做形状校验。
     const id = rest.slice(PREFIX.length + 1);
-    if (!NOTE_ID_PATTERN.test(id)) return failResult('bad-request', 'note id 不合法');
+    if (!NOTE_ID_PATTERN.test(id)) return failResult('bad-request', 'ノート ID が不正です');
 
     if (method === 'PATCH') {
       if (Buffer.byteLength(body ?? '', 'utf8') > NOTE_BODY_MAX_BYTES) return payloadTooLarge();
@@ -145,14 +151,17 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
       if (raw === null) return invalidJson();
       const patch = readPatch(raw);
       if (patch === null) {
-        return failResult('bad-request', 'title / body / category / isPinned / isArchived / todoId 至少一个字段不合法');
+        return failResult(
+          'bad-request',
+          'title / body / category / isPinned / isArchived / todoId のうち少なくとも 1 つの項目が不正です',
+        );
       }
-      if (Object.keys(patch).length === 0) return failResult('bad-request', '没有可更新的字段');
+      if (Object.keys(patch).length === 0) return failResult('bad-request', '更新する項目がありません');
       if (patch.todoId !== undefined && !(await todoIdAccepted(deps, patch.todoId))) {
-        return failResult('bad-request', 'todoId 指向的待办不存在');
+        return failResult('bad-request', 'todoId が指す ToDo が存在しません');
       }
       const note = await notes.update(id, patch);
-      if (note === null) return failResult('note-not-found', '没有这篇笔记');
+      if (note === null) return failResult('note-not-found', 'このノートはありません');
       return okResult({ ok: true, note });
     }
 
@@ -161,7 +170,7 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
     return methodNotAllowed();
   } catch (error) {
     // 写盘失败（磁盘满 / 权限）：真实原因只进日志，响应里只回分类文案。
-    log.warn(`[dsh-pet] 笔记读写失败：${error instanceof Error ? error.message : String(error)}`);
-    return failResult('internal-error', 'dsh-pet: 笔记读写失败');
+    log.warn(`[dsh-pet] ノートの読み書きに失敗しました：${error instanceof Error ? error.message : String(error)}`);
+    return failResult('internal-error', 'dsh-pet: ノートの読み書きに失敗しました');
   }
 }

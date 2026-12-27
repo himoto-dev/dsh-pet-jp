@@ -56,10 +56,10 @@ function bodyOf(result: Awaited<ReturnType<typeof handleMotionRoutes>>): Record<
 describe('/position —— 可选移动动画路由', () => {
   test('带具体 anim：写叶子含实际动作名、不含 duration，响应也回该名字', async () => {
     const { deps, writes } = makeDeps();
-    const body = bodyOf(await handleMotionRoutes(deps, post({ x: 0.5, y: 0.35, mode: 'line', anim: '螃蟹走路' })));
-    assert.deepEqual(body, { ok: true, x: 0.5, y: 0.35, anim: '螃蟹走路' });
+    const body = bodyOf(await handleMotionRoutes(deps, post({ x: 0.5, y: 0.35, mode: 'line', anim: 'カニ歩き' })));
+    assert.deepEqual(body, { ok: true, x: 0.5, y: 0.35, anim: 'カニ歩き' });
     assert.deepEqual(writes, [
-      { petId: 'main', leaf: 'position', data: { x: 0.5, y: 0.35, mode: 'line', anim: '螃蟹走路' } },
+      { petId: 'main', leaf: 'position', data: { x: 0.5, y: 0.35, mode: 'line', anim: 'カニ歩き' } },
     ]);
   });
 
@@ -72,7 +72,7 @@ describe('/position —— 可选移动动画路由', () => {
 
   test('anim 配 instant / 未知动作名 → bad-request，且不写叶子', async () => {
     for (const payload of [
-      { x: 0.5, y: 0.35, mode: 'instant', anim: '螃蟹走路' },
+      { x: 0.5, y: 0.35, mode: 'instant', anim: 'カニ歩き' },
       { x: 0.5, y: 0.35, mode: 'line', anim: '不存在' },
     ]) {
       const { deps, writes } = makeDeps();

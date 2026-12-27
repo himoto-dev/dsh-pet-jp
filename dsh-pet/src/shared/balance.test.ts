@@ -47,8 +47,8 @@ const unsupported: BalanceState = { provider: 'unregistered-provider', ok: false
 describe('balanceBubbleView —— 不可用状态必须给出可读的文字说明', () => {
   test('unsupported：报出「不支持」+ 当前服务商 id（便于自查到底是谁）', () => {
     assert.deepEqual(balanceBubbleView(unsupported), [
-      { role: 'error', text: '当前服务商暂不支持余额查询' },
-      { role: 'sub', text: '当前服务商：unregistered-provider' },
+      { role: 'error', text: '現在のプロバイダーは残高照会に対応していません' },
+      { role: 'sub', text: '現在のプロバイダー：unregistered-provider' },
     ]);
   });
 
@@ -60,7 +60,7 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
       message: '缺少凭证 DEEPSEEK_API_KEY',
     });
     assert.deepEqual(rows, [
-      { role: 'error', text: '缺少余额查询凭证' },
+      { role: 'error', text: '残高照会の認証情報がありません' },
       { role: 'sub', text: '缺少凭证 DEEPSEEK_API_KEY' },
     ]);
     assert.equal(
@@ -74,12 +74,12 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
     assert.deepEqual(
       balanceBubbleView({ provider: 'deepseek-official', ok: false, reason: 'fetch-error', message: 'HTTP 401' }),
       [
-        { role: 'error', text: '余额查询失败' },
+        { role: 'error', text: '残高の取得に失敗しました' },
         { role: 'sub', text: 'HTTP 401' },
       ],
     );
     assert.deepEqual(balanceBubbleView({ provider: 'deepseek-official', ok: false, reason: 'fetch-error' }), [
-      { role: 'error', text: '余额查询失败' },
+      { role: 'error', text: '残高の取得に失敗しました' },
     ]);
   });
 
@@ -97,7 +97,7 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
       monthlyCapUsd: 60,
       rollingLabel: '5h',
     });
-    assert.equal(rows[0]?.text, '周额度已用 75%');
+    assert.equal(rows[0]?.text, '週間の利用枠 75% 使用済み');
     assert.equal(rows[1]?.role, 'sub');
 
     const ds = balanceBubbleView({
@@ -107,7 +107,7 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
       wallets: [{ currency: 'CNY', total: '8.79', granted: '0.00', toppedUp: '8.79' }],
       tier: 'idle',
     });
-    assert.equal(ds[0]?.text, '余额（');
+    assert.equal(ds[0]?.text, '残高（');
     assert.equal(ds[1]?.role, 'tier'); // 峰/谷由数据带出，这里只钉结构与金额
     assert.equal(ds[2]?.text, '）¥8.79');
   });
@@ -119,7 +119,7 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
       shape: 'money',
       wallets: [{ currency: 'CNY', total: '8.79', granted: '0.00', toppedUp: '8.79' }],
     });
-    assert.deepEqual(rows, [{ role: 'label', text: '余额 ¥8.79' }]);
+    assert.deepEqual(rows, [{ role: 'label', text: '残高 ¥8.79' }]);
   });
 
   test('windows：滚动窗展示名由数据带出，缺省回落 5h', () => {
@@ -157,7 +157,7 @@ describe('balanceBubbleView —— 不可用状态必须给出可读的文字说
       official.map((r) => r.role),
       '两端的行结构必须逐位一致',
     );
-    assert.equal(account[0]?.text, '余额（');
+    assert.equal(account[0]?.text, '残高（');
     assert.equal(account[2]?.text, '）¥9.99');
 
     // USD 钱包：同一位置换成 $（其余逐字不变）
@@ -279,7 +279,7 @@ describe('commandcode —— 三窗口用量走与 opencode 同一套展示口�
     };
     assert.equal(balancePercent(view), 40);
     const rows = balanceBubbleView(view);
-    assert.equal(rows[0]?.text, '月额度已用 40%');
+    assert.equal(rows[0]?.text, '月間の利用枠 40% 使用済み');
     assert.equal(rows[1]?.role, 'sub');
   });
 
@@ -309,7 +309,7 @@ describe('commandcode —— 三窗口用量走与 opencode 同一套展示口�
       monthly: 20,
       monthlyCapUsd: 70,
     });
-    assert.equal(rows[0]?.text, '周额度已用 75%');
+    assert.equal(rows[0]?.text, '週間の利用枠 75% 使用済み');
   });
 
   test('告急窗口：有窗口给不出满额度 → 退化为百分比口径（不硬比绝对剩余）', () => {
@@ -325,7 +325,7 @@ describe('commandcode —— 三窗口用量走与 opencode 同一套展示口�
       weeklyCapUsd: 35,
       monthly: 0,
     });
-    assert.equal(rows[0]?.text, '周额度已用 50%');
+    assert.equal(rows[0]?.text, '週間の利用枠 50% 使用済み');
   });
 
   test('balancePercent：三窗口取最大（档位动画与 opencode 同一条数学）', () => {
@@ -401,13 +401,13 @@ describe('commandcode —— 三窗口用量走与 opencode 同一套展示口�
     assert.equal(row?.role, 'usage', '第三页只出这一行');
     if (!row || row.role !== 'usage') throw new Error('unreachable');
     assert.equal(row.total, '96.0M');
-    assert.equal(row.input, '95.5M 入');
-    assert.equal(row.output, '478.3K 出');
-    assert.equal(row.period, '本期 745 次');
+    assert.equal(row.input, '95.5M 入力');
+    assert.equal(row.output, '478.3K 出力');
+    assert.equal(row.period, '今期 745 回');
     assert.equal(row.spend, '$1.60');
     assert.equal(row.inputPercent, (95489675 / (95489675 + 478273)) * 100, '比例条用真实占比，不做最小宽度放大');
     // 比例条之外仍有纯文本兜底，不认识 usage 的消费方也能读。
-    assert.equal(row.text, 'Token 96.0M · 95.5M 入 / 478.3K 出 · 本期 745 次 · $1.60');
+    assert.equal(row.text, 'Token 96.0M · 95.5M 入力 / 478.3K 出力 · 今期 745 回 · $1.60');
   });
 
   test('第一页仍是收起态、第二页仍是窗口明细（新增页不挤掉原有两页）', () => {
@@ -421,7 +421,7 @@ describe('commandcode —— 三窗口用量走与 opencode 同一套展示口�
       monthlyCapUsd: 70,
       usage: { totalTokens: 1, inputTokens: 1, outputTokens: 0, requests: 1, spentUsd: 0.1 },
     };
-    assert.equal(balancePageView(view, 0)[0]?.text, '5h额度已用 10%');
+    assert.equal(balancePageView(view, 0)[0]?.text, '5hの利用枠 10% 使用済み');
     assert.equal(balancePageView(view, 1)[0]?.role, 'quota');
   });
 });
@@ -576,7 +576,7 @@ describe('points 形态 —— 积分/点数余额（非货币）', () => {
     assert.equal(balancePercent(view('abc', '1000')), undefined, '非法数字 → 不播');
   });
 
-  test('balanceBubbleView：一行「余额 800 积分」，不套货币符号', () => {
+  test('balanceBubbleView：一行「残高 800 积分」，不套货币符号', () => {
     assert.deepEqual(
       balanceBubbleView({
         provider: 'local-gateway',
@@ -584,7 +584,7 @@ describe('points 形态 —— 积分/点数余额（非货币）', () => {
         ok: true,
         points: { unit: '积分', total: '800', full: '1000' },
       }),
-      [{ role: 'label', text: '余额 800 积分' }],
+      [{ role: 'label', text: '残高 800 积分' }],
     );
     // 单位换了也不会退化成 ¥
     assert.deepEqual(
@@ -594,7 +594,7 @@ describe('points 形态 —— 积分/点数余额（非货币）', () => {
         ok: true,
         points: { unit: '点数', total: '12' },
       }),
-      [{ role: 'label', text: '余额 12 点数' }],
+      [{ role: 'label', text: '残高 12 点数' }],
     );
   });
 

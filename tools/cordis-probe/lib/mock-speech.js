@@ -1,23 +1,24 @@
 /**
- * Mock 识别实现：不看音频内容，固定回一句带字节数的文字，验证 `petApi7340.speech.register`。
+ * Mock 音声認識の実装：音声の中身を見ず、バイト数付きの固定文言を返します。`petApi7340.speech.register` の検証用。
  *
- * 不联网、不加载模型：插件装上即注册，设置页选中「Mock 识别」后发一段语音，
- * 回来的字节数与发出去的对得上，就说明音频真的穿过 base64 与 HTTP 到达了宿主。
- * 契约见 CORDIS.md 的 speech.register：请求不带语言参数，语言由实现自己判断。
+ * ネットワーク不要・モデル不要：プラグインを組み込むと即登録され、設定ページで「Mock 音声認識」を
+ * 選んで音声を送ると、返ってくるバイト数が送ったものと一致すれば、音声が本当に base64 と HTTP を
+ * 通ってホストまで届いたことになります。契約は CORDIS.md の speech.register を参照：リクエストに
+ * 言語パラメーターは付かず、言語は実装側が判断します。
  * @module dsh-cordis-probe/mock-speech
  */
 
 /**
- * 造一个 provider：不论音频内容，一律回同一段假转写。
+ * プロバイダーを 1 つ作ります：音声の中身に関係なく、同じダミー文字起こしを返します。
  *
- * @returns 可直接交给 `speech.register` 的定义。
+ * @returns `speech.register` にそのまま渡せる定義。
  */
 export function createMockSpeechProvider() {
   return {
     id: 'mock-asr',
-    name: 'Mock 识别',
+    name: 'Mock 音声認識',
     async transcribe({ audio }) {
-      return 'mock 识别：收到 ' + audio.byteLength + ' 字节';
+      return 'mock 音声認識：' + audio.byteLength + ' バイト受信';
     },
   };
 }

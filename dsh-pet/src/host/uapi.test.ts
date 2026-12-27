@@ -1,7 +1,7 @@
 /**
- * UAPI 适配的契约测试：字段换算（风力级 → km/h、图标码 → WMO）、时间归一、缓存与失败回落。
+ * UAPI アダプタの契約テスト：項目換算（風力級 → km/h、アイコンコード → WMO）、時刻正規化、キャッシュ、失敗フォールバック。
  *
- * fetch 用手写替身，不联网；缓存是模块级的，每个用例先清。
+ * fetch は手書きの代替、ネットワークなし。キャッシュはモジュール単位なので各テストで先に消します。
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -46,7 +46,7 @@ const UAPI_OK = {
 const NOW_MS = new Date(2026, 10, 13, 15, 0).getTime();
 
 describe('fetchUapiWeather —— 字段换算', () => {
-  test('成功：省市、温度、湿度、风级与中文短语都映射进快照', async () => {
+  test('成功：省市、気温、湿度、風力、日本語表現がスナップショットへ写る', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json(UAPI_OK)]);
 
@@ -61,63 +61,63 @@ describe('fetchUapiWeather —— 字段换算', () => {
     assert.equal(hit?.weather.city, '南昌市');
   });
 
-  test('风力按蒲福级换算成 km/h：2 级 → 8.5', async () => {
+  test('風力をビューフォート級から km/h へ：2 級 → 8.5', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json(UAPI_OK)]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 8.5);
   });
 
-  test('英文风力写法也能认：「Level 1」→ 3 km/h', async () => {
+  test('英語の風力表記も認識：「Level 1」→ 3 km/h', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: 'Level 1' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 3);
   });
 
-  test('中文风名换算：微风 → 15.5 km/h', async () => {
+  test('中国語の風名換算：微風 → 15.5 km/h', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '微风' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 15.5);
   });
 
-  test('中文风名换算：和风 → 24.5 km/h', async () => {
+  test('中国語の風名換算：和風 → 24.5 km/h', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '和风' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 24.5);
   });
 
-  test('中文风名换算：无风 → 0.5 km/h，与认不出的 0 区分', async () => {
+  test('中国語の風名換算：無風 → 0.5 km/h、判別不能の 0 と区別', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '无风' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 0.5);
   });
 
-  test('区间取两级中值：4-5 → 29.5 km/h', async () => {
+  test('区間は 2 級の中間値：4-5 → 29.5 km/h', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '4-5' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 29.5);
   });
 
-  test('区间带单位：6~7级 → 50 km/h', async () => {
+  test('単位付き区間：6~7級 → 50 km/h', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '6~7级' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 50);
   });
 
-  test('认不出的风级文本：回落 0', async () => {
+  test('判別不能な風力テキスト：0 にフォールバック', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json({ ...UAPI_OK, wind_power: '未知' })]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });
     assert.equal(hit?.weather.windKph, 0);
   });
 
-  test('图标码映射成既有 WMO 码：305（小雨）→ 61；未知码回落成 3（阴）', async () => {
+  test('アイコンコードを既存 WMO コードへ：305（小雨）→ 61、未知 код は 3（どんよりしたくもり）へ', async () => {
     resetUapiCache();
     const fake = fakeFetch([() => json(UAPI_OK)]);
     const hit = await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now: () => NOW_MS });

@@ -48,7 +48,7 @@ function createDisplaySync({ screen, petWindows, dpi, onDisplaysChanged }) {
           ' -> ' +
           real +
           '; rebuilt windows' +
-          (written ? '' : '（写缓存失败，下次启动会再自查）'),
+          (written ? '' : '（キャッシュの書き込みに失敗しました。次回起動時に再確認します）'),
       );
     });
   };

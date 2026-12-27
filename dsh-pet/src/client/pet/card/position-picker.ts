@@ -113,7 +113,7 @@ export function mountPositionPicker(options: PositionPickerOptions): PositionPic
   const root = doc.createElement('div');
   root.className = 'dsh-pet-pick';
   root.setAttribute('role', 'presentation');
-  root.setAttribute('aria-label', '选择桌宠要去的位置：左键确认，右键取消');
+  root.setAttribute('aria-label', 'ペットの移動先を選択：クリックで決定、右クリックでキャンセル');
 
   let closed = false;
   let sending = false;
@@ -130,7 +130,7 @@ export function mountPositionPicker(options: PositionPickerOptions): PositionPic
   const showError = (message: string): void => {
     const toast = doc.createElement('div');
     toast.className = 'dsh-pet-pick-toast';
-    toast.textContent = '指定位置失败：' + message;
+    toast.textContent = '位置の指定に失敗しました：' + message;
     doc.body.appendChild(toast);
     win.setTimeout(() => toast.remove(), PICK_ERROR_MS);
   };
@@ -144,7 +144,7 @@ export function mountPositionPicker(options: PositionPickerOptions): PositionPic
     close();
     void sendPickPosition(options.petId, point, fetcher).then((result) => {
       if (result.ok) return;
-      const message = result.message ?? '未知错误';
+      const message = result.message ?? '不明なエラー';
       options.onError?.(message);
       showError(message);
     });

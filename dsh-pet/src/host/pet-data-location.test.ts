@@ -65,7 +65,7 @@ describe('本地数据目录开关 —— 标记即状态', () => {
     withTempDir((dir) => {
       const occupied = join(dir, 'data');
       writeFileSync(occupied, 'not a directory', 'utf8');
-      assert.throws(() => setLocalDataEnabled(occupied, true), /数据目录不可用/);
+      assert.throws(() => setLocalDataEnabled(occupied, true), /データディレクトリを使用できません/);
       assert.equal(isLocalDataEnabled(occupied), false);
     });
   });

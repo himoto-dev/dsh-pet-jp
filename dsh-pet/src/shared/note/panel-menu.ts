@@ -41,7 +41,7 @@ export function filterEntriesOf(
 ): NoteMenuEntry[] {
   const entries: NoteMenuEntry[] = [
     {
-      label: '全部',
+      label: 'すべて',
       active: !query.archived && query.category === null,
       onPick: () => apply({ ...query, category: null, archived: false }),
     },
@@ -57,7 +57,7 @@ export function filterEntriesOf(
   if (archivedCount > 0) {
     entries.push({ label: '', separator: true, onPick: () => {} });
     entries.push({
-      label: `已归档（${archivedCount}）`,
+      label: `アーカイブ済み（${archivedCount}）`,
       active: query.archived,
       onPick: () => apply({ ...query, category: null, archived: true }),
     });
@@ -78,7 +78,7 @@ export function todoLinkEntriesOf(
   current: string | null,
   apply: (todoId: string | null) => void,
 ): NoteMenuEntry[] {
-  const entries: NoteMenuEntry[] = [{ label: '不关联', active: current === null, onPick: () => apply(null) }];
+  const entries: NoteMenuEntry[] = [{ label: '関連付けない', active: current === null, onPick: () => apply(null) }];
   for (const todo of todos) {
     if (todo.done && todo.id !== current) continue;
     entries.push({

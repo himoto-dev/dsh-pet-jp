@@ -26,11 +26,11 @@ function openModelMenu(trigger) {
     (picked) => {
       byId('model').value = picked;
       markDirty(true);
-      setStatus(byId('model-result'), '已填入模型名称，记得保存。', 'ok');
+      setStatus(byId('model-result'), 'モデル名を入力しました。保存を忘れずに。', 'ok');
     },
     byId('model-combo'),
     // 上百个模型时手翻不现实：顶部给一个过滤框，输入即筛。
-    '搜索模型 ID 或名称',
+    'モデル ID または名前を検索',
   );
 }
 
@@ -42,7 +42,7 @@ function forgetModelOptions() {
 async function fetchModelOptions(trigger) {
   const result = byId('model-result');
   trigger.disabled = true;
-  setStatus(result, '正在向端点请求模型列表…');
+  setStatus(result, 'エンドポイントからモデル一覧を取得しています…');
   try {
     const response = await fetch(AI_MODELS_URL, {
       method: 'POST',
@@ -55,17 +55,17 @@ async function fetchModelOptions(trigger) {
         apiKey: byId('apiKey').value,
       }),
     });
-    if (response.status === 403) throw new Error('打开凭据已失效。请从桌宠菜单重新打开设置。');
+    if (response.status === 403) throw new Error('開くための認証情報の有効期限が切れました。デスクトップペットのメニューから設定を開き直してください。');
     const data = await response.json().catch(() => null);
-    if (!data) throw new Error('本机接口没有返回结果，请重试。');
-    if (!data.ok) throw new Error(data.message || '拉取失败');
+    if (!data) throw new Error('ローカル API から応答がありません。再試行してください。');
+    if (!data.ok) throw new Error(data.message || '取得に失敗しました');
     const models = data.models || [];
     if (!models.length) {
-      setStatus(result, '端点没有返回任何模型，请手动填写。', 'error');
+      setStatus(result, 'エンドポイントからモデルが返されませんでした。手動で入力してください。', 'error');
       return;
     }
     modelOptions = models.map((model) => ({ value: model.id, label: modelLabel(model) }));
-    setStatus(result, '已拉取 ' + models.length + ' 个模型，选中即可填入。', 'ok');
+    setStatus(result, 'モデルを ' + models.length + ' 件取得しました。選択すると入力されます。', 'ok');
     openModelMenu(trigger);
   } catch (error) {
     setStatus(result, error && error.message ? error.message : String(error), 'error');

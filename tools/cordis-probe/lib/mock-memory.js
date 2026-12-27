@@ -1,64 +1,67 @@
 /**
- * Mock 对话实现：同时提供召回、生成、接收、碎碎念生成四个环节，验证 `petApi7340.memory` 的完整入口。
+ * Mock 会話の実装：recall・generate・capture・ひとりごと生成の 4 段階をすべて提供し、`petApi7340.memory` の
+ * 入口全体を検証します。
  *
- * - `generate` 接管回复生成：回一段带标记的文本，模型完全不参与，一眼能看出这一轮是 mock 回的。
- * - `recall` 只在问「记得 / 之前 / 上次」时注入最近一轮，并要求模型复读标记。
- * - `capture` 收下每一轮，供下一次召回使用。
- * - `whisper` 接管碎碎念生成：回一段带标记的文本，并带上触发来源与核心选中的配图名。
+ * - `generate` が返信生成を引き継ぎます：マーカー付きのテキストを返し、モデルは一切関与しないので、
+ *   このターンが mock の返信だと一目でわかります。
+ * - `recall` は「覚えてる / 前に / さっき」と尋ねられたときだけ直近の 1 ターンを注入し、モデルに
+ *   マーカーの復唱を求めます。
+ * - `capture` は毎ターンを受け取り、次の recall で使います。
+ * - `whisper` がひとりごと生成を引き継ぎます：マーカー付きのテキストに、発生元とコアが選んだ画像名を付けます。
  *
- * 不联网、不落盘；进程内存态，重启即空。
+ * ネットワーク不要・ファイル書き込みなし。プロセスのメモリ上のみで、再起動すると空になります。
  * @module dsh-cordis-probe/mock-memory
  */
 
-/** 每只宠物保留的轮数上限：超出的从最旧的开始丢。 */
+/** ペットごとに保持するターン数の上限。超えた分は古いものから捨てます。 */
 const MAX_TURNS = 5;
 
-/** 触发召回的问句特征：只认「问记忆」的话，普通闲聊不注入。 */
-const RECALL_PATTERN = /(记得|之前|上次|说过|聊过)/;
+/** recall を誘発する問いの特徴：記憶についての問いだけを対象にし、普通の雑談では注入しません。 */
+const RECALL_PATTERN = /(覚えて|前に|さっき|言った|話した)/;
 
-/** 召回时必须复读的标记：模型复读它 = recall 生效；原生历史不可能产生这段文字。 */
+/** recall 時に必ず復唱させるマーカー：モデルが復唱すれば recall が効いた証拠で、組み込みの履歴からは出せません。 */
 export const MOCK_RECALL_MARKER = '[MOCK-RECALL-OK]';
 
-/** 生成文本的固定前缀：回复里出现它 = 这一轮由 mock 生成，内置生成没有参与。 */
+/** 生成テキストの固定プレフィックス：返信に現れればこのターンは mock が生成し、組み込みの生成は関与していません。 */
 export const MOCK_GENERATE_MARKER = '[MOCK-GENERATE]';
 
-/** 碎碎念文本的固定前缀：气泡里出现它 = 这一句由 mock 的 whisper 节点生成。 */
+/** ひとりごとの固定プレフィックス：ふきだしに現れれば、この一行は mock の whisper ノードが生成しています。 */
 export const MOCK_WHISPER_MARKER = '[MOCK-WHISPER]';
 
 /**
- * 造一个 mock 对话 provider。
+ * mock 会話プロバイダーを 1 つ作ります。
  *
- * @returns 可直接交给 `petApi7340.memory.register` 的定义。
+ * @returns `petApi7340.memory.register` にそのまま渡せる定義。
  */
 export function createMockMemoryProvider() {
-  /** petId -> 最近 5 轮 `{ userText, replyText, ts }`。 */
+  /** petId -> 直近 5 ターンの `{ userText, replyText, ts }`。 */
   const turns = new Map();
 
   return {
     id: 'mock-memory',
-    name: 'Mock 对话',
+    name: 'Mock 会話',
 
     /**
-     * 接管生成：回一段带标记的文本，并把这一轮实际收到的输入原样带上。
+     * 生成を引き継ぎます：マーカー付きのテキストを返し、このターンに実際に受け取った入力をそのまま載せます。
      *
-     * `userText` 是**召回之后**的那份，所以回复里能看到 recall 有没有改写它。
+     * `userText` は **recall 後** の内容なので、返信を見れば recall が書き換えたかどうかがわかります。
      *
-     * @param input - `{ userText, history }`；其余字段本 mock 不用。
-     * @returns 固定成功的结果，形状与内置生成一致。
+     * @param input - `{ userText, history }`。その他のフィールドはこの mock では使いません。
+     * @returns 常に成功の結果。形は組み込みの生成と同じです。
      */
     generate({ userText, history }) {
       const count = Array.isArray(history) ? history.length : 0;
       return {
         ok: true,
-        text: MOCK_GENERATE_MARKER + ' 收到「' + userText + '」，历史 ' + count + ' 条',
+        text: MOCK_GENERATE_MARKER + ' 受け取り「' + userText + '」、履歴 ' + count + ' 件',
       };
     },
 
     /**
-     * 生成前召回：只有问句命中特征时才返回补丁，否则保持原内容。
+     * 生成前の recall：問いが特徴に一致したときだけパッチを返し、それ以外は元の内容のままにします。
      *
-     * @param input - `{ petId, userText }`；其余字段本 mock 不用。
-     * @returns 改后的 `userText`；没有可注入的记忆时返回 undefined。
+     * @param input - `{ petId, userText }`。その他のフィールドはこの mock では使いません。
+     * @returns 書き換えた `userText`。注入できる記憶がないときは undefined。
      */
     recall({ petId, userText }) {
       if (!RECALL_PATTERN.test(userText)) return undefined;
@@ -67,11 +70,11 @@ export function createMockMemoryProvider() {
       if (!last) return undefined;
       return {
         userText:
-          '【MOCK-RECALL】请在回复开头原样输出 ' +
+          '【MOCK-RECALL】返信の冒頭にそのまま出力してください：' +
           MOCK_RECALL_MARKER +
-          '。\n上次你说过：' +
+          '。\n前にこう言っていました：' +
           last.userText +
-          '；我回答：' +
+          '／こちらはこう答えました：' +
           last.replyText +
           '\n\n' +
           userText,
@@ -79,7 +82,7 @@ export function createMockMemoryProvider() {
     },
 
     /**
-     * 落盘后接收：存下这一轮；坏输入直接跳过，不写半条。
+     * 保存後に受け取ります：このターンを保存し、壊れた入力はそのまま飛ばして中途半端に書きません。
      *
      * @param input - `{ petId, userText, replyText, ts }`。
      */
@@ -92,12 +95,13 @@ export function createMockMemoryProvider() {
     },
 
     /**
-     * 接管碎碎念生成：回一段带标记的文本，并带上宠物、触发来源与核心选中的配图名。
+     * ひとりごと生成を引き継ぎます：マーカー付きのテキストに、ペット・発生元・コアが選んだ画像名を付けます。
      *
-     * 不返回 image：配图由核心按已经抽中的 meme 附带，用来验证发布骨架没有交给第三方控制。
+     * image は返しません：画像はすでに抽選済みの meme に基づいてコアが付けます。これにより、
+     * 公開の骨格が第三者に支配されていないことを検証します。
      *
-     * @param input - `{ petId, kind, meme? }`；system / instruction / preferred 由核心准备，本 mock 不读取。
-     * @returns 固定成功的结果，形状与碎碎念注册节点的返回值一致。
+     * @param input - `{ petId, kind, meme? }`。system / instruction / preferred はコアが準備し、この mock は読みません。
+     * @returns 常に成功の結果。形はひとりごと登録ノードの戻り値と同じです。
      */
     whisper({ petId, kind, meme }) {
       return {

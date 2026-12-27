@@ -1,14 +1,14 @@
 /**
- * 城市天气查询的契约测试：地名解析 → 当前天气两跳、字段非法不编数值、查不到返回 null；
- * 天气缓存 10 分钟、坐标缓存 7 天，两级各自生效。
+ * 都市天気問い合わせの契約テスト：地名解決 → 現在天気の 2 段、項目不正なら数値を作らない、見つからなければ null。
+ * 天気キャッシュ 1 時間、緯度経度キャッシュ 7 日で、2 段がそれぞれ効きます。
  *
- * fetch 用手写替身，不联网；时钟由 now 注入，缓存过期可精确控制。
+ * fetch は手書きの代替、ネットワークなし。時計は now で注入し、キャッシュ期限を正確に制御します。
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { queryWeather, resetWeatherCache } from './weather.ts';
 
-/** 造一个按调用次序回应的 fetch 替身；步数用尽后一直复用最后一步。 */
+/** 呼び出し順に応答する fetch 代替を作る。段数を使い切ったら最後の段を繰り返します。 */
 function fakeFetch(steps: (() => Response | Promise<Response>)[]): { impl: typeof fetch; calls: string[] } {
   const calls: string[] = [];
   const impl = (async (url: string | URL | Request) => {
@@ -19,22 +19,22 @@ function fakeFetch(steps: (() => Response | Promise<Response>)[]): { impl: typeo
   return { impl, calls };
 }
 
-/** 造一个 JSON 响应。 */
+/** JSON レスポンスを作る。 */
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-/** 深圳的地名搜索结果（字段照抄 Open-Meteo 真实响应）。 */
+/** 深圳の地名検索結果（Open-Meteo の実レスポンスの項目をそのまま）。 */
 const SHENZHEN = {
   results: [{ id: 1795565, name: '深圳', latitude: 22.54554, longitude: 114.0683, country: '中国' }],
 };
 
-/** 扬州的地名搜索结果：上游只认带「市」的写法，「扬州」零命中。 */
+/** 揚州の地名検索結果：上流は「市」付きの表記しか認めず、「揚州」は 0 件。 */
 const YANGZHOU = {
   results: [{ id: 1790770, name: '扬州市', latitude: 32.39722, longitude: 119.43583, country: '中国' }],
 };
 
-/** 深圳的当前天气（字段照抄 Open-Meteo 真实响应）。 */
+/** 深圳の現在天気（Open-Meteo の実レスポンスの項目をそのまま）。 */
 const CURRENT = {
   current: {
     time: '2026-11-11T20:30',
@@ -47,11 +47,11 @@ const CURRENT = {
   },
 };
 
-/** 不吃真实等待的重试间隔。 */
+/** 実際に待たないリトライ間隔。 */
 const NO_SLEEP = async (): Promise<void> => {};
 
 describe('queryWeather —— 查询路径', () => {
-  test('城市解析成功：返回温度、体感、湿度、风速与中文天气', async () => {
+  test('都市解決に成功：気温・体感・湿度・風速・日本語の天気を返す', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT)]);
 
@@ -64,14 +64,14 @@ describe('queryWeather —— 查询路径', () => {
       humidityPercent: 78,
       windKph: 11.2,
       code: 3,
-      summary: '阴',
+      summary: 'どんよりしたくもり',
       observedAt: '2026-11-11T20:30',
     });
-    assert.ok(fake.calls[0].includes('geocoding-api.open-meteo.com'), '第一次应先查地名');
-    assert.ok(fake.calls[1].startsWith('https://api.open-meteo.com/v1/forecast'), '第二次再查天气');
+    assert.ok(fake.calls[0].includes('geocoding-api.open-meteo.com'), '最初に地名を引くはず');
+    assert.ok(fake.calls[1].startsWith('https://api.open-meteo.com/v1/forecast'), '次に天気を引くはず');
   });
 
-  test('城市名带空白：先 trim 再查', async () => {
+  test('都市名に空白がある：trim してから検索', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT)]);
 
@@ -80,49 +80,49 @@ describe('queryWeather —— 查询路径', () => {
     assert.equal(snapshot?.city, '深圳');
   });
 
-  test('空城市名：直接返回 null，不发请求', async () => {
+  test('空の都市名：即座に null を返し、リクエストしない', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json(SHENZHEN)]);
 
     const snapshot = await queryWeather('   ', { fetchImpl: fake.impl, sleep: NO_SLEEP });
 
     assert.equal(snapshot, null);
-    assert.equal(fake.calls.length, 0, '没给城市就不该打端点');
+    assert.equal(fake.calls.length, 0, '都市を渡さなければエンドポイントを叩かない');
   });
 
-  test('地名搜索没有结果：返回 null', async () => {
+  test('地名検索で結果なし：null を返す', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json({ results: [] })]);
 
     const snapshot = await queryWeather('不存在的城市', { fetchImpl: fake.impl, sleep: NO_SLEEP });
 
     assert.equal(snapshot, null);
-    assert.equal(fake.calls.length, 2, '带“市”字查不到会去掉后缀再试一次，但不该去查天气');
+    assert.equal(fake.calls.length, 2, '「市」付きで見つからなければ接尾辞を外して 1 回再試行し、天気は引かない');
   });
 
-  test('带“市”字查不到：去掉后缀重试，命中后照样取到天气', async () => {
+  test('「市」付きで見つからない：接尾辞を外して再試行し、命中すれば天気も取得', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json({ results: [] }), () => json(SHENZHEN), () => json(CURRENT)]);
 
     const snapshot = await queryWeather('深圳市', { fetchImpl: fake.impl, sleep: NO_SLEEP });
 
-    assert.equal(snapshot?.city, '深圳', '应拿到去掉后缀后的命中结果');
-    assert.equal(snapshot?.summary, '阴');
-    assert.ok(decodeURIComponent(fake.calls[1]).includes('name=深圳'), '第二次搜索应是不带“市”的名字');
+    assert.equal(snapshot?.city, '深圳', '接尾辞なしの命中結果を得るはず');
+    assert.equal(snapshot?.summary, 'どんよりしたくもり');
+    assert.ok(decodeURIComponent(fake.calls[1]).includes('name=深圳'), '2 回目は「市」なしの名前であるべき');
   });
 
-  test('不带“市”字查不到：补“市”重试，命中后照样取到天气', async () => {
+  test('「市」なしで見つからない：「市」を付けて再試行し、命中すれば天気も取得', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json({ results: [] }), () => json(YANGZHOU), () => json(CURRENT)]);
 
     const snapshot = await queryWeather('扬州', { fetchImpl: fake.impl, sleep: NO_SLEEP });
 
-    assert.equal(snapshot?.city, '扬州市', '应拿到补“市”后的命中结果');
-    assert.equal(snapshot?.summary, '阴');
-    assert.ok(decodeURIComponent(fake.calls[1]).includes('name=扬州市'), '第二次搜索应是补了“市”的名字');
+    assert.equal(snapshot?.city, '扬州市', '「市」を付けた命中結果を得るはず');
+    assert.equal(snapshot?.summary, 'どんよりしたくもり');
+    assert.ok(decodeURIComponent(fake.calls[1]).includes('name=扬州市'), '2 回目は「市」を付けた名前であるべき');
   });
 
-  test('天气字段非法：返回 null，不把非法值当 0', async () => {
+  test('天気項目が不正：null を返し、不正値を 0 として扱わない', async () => {
     resetWeatherCache();
     const fake = fakeFetch([
       () => json(SHENZHEN),
@@ -134,7 +134,7 @@ describe('queryWeather —— 查询路径', () => {
     assert.equal(snapshot, null);
   });
 
-  test('上游抓取失败：返回 null', async () => {
+  test('上流取得に失敗：null を返す', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => new Response('', { status: 500 })]);
 
@@ -145,7 +145,7 @@ describe('queryWeather —— 查询路径', () => {
 });
 
 describe('queryWeather —— 缓存', () => {
-  test('1 小时内重复查同一城市：只打地名与天气各一次', async () => {
+  test('1 時間内に同じ都市を再検索：地名と天気を 1 回ずつだけ叩く', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT)]);
     let clock = 1_700_000_000_000;
@@ -155,10 +155,10 @@ describe('queryWeather —— 缓存', () => {
     clock += 60_000;
     await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP, now });
 
-    assert.equal(fake.calls.length, 2, '天气缓存命中时不该再打端点');
+    assert.equal(fake.calls.length, 2, '天気キャッシュ命中時はエンドポイントを叩かない');
   });
 
-  test('天气过期但坐标未过期：只重查天气', async () => {
+  test('天気は期限切れだが緯度経度は有効：天気だけ再取得', async () => {
     resetWeatherCache();
     const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT)]);
     let clock = 1_700_000_000_000;
@@ -168,20 +168,20 @@ describe('queryWeather —— 缓存', () => {
     clock += 61 * 60 * 1000;
     await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP, now });
 
-    assert.equal(fake.calls.length, 3, '坐标仍有效，只该重查天气');
-    assert.ok(fake.calls[2].startsWith('https://api.open-meteo.com/v1/forecast'), '第三次应是天气请求');
+    assert.equal(fake.calls.length, 3, '緯度経度は有効なので天気だけ再取得');
+    assert.ok(fake.calls[2].startsWith('https://api.open-meteo.com/v1/forecast'), '3 回目は天気リクエストのはず');
   });
 });
 
 describe('queryWeather —— 空数值字段', () => {
   for (const key of ['temperature_2m', 'relative_humidity_2m'] as const) {
-    test(`${key} 空白时不生成零值天气`, async () => {
+    test(`${key} が空白のときゼロ値の天気を作らない`, async () => {
       resetWeatherCache();
       const fake = fakeFetch([() => json(SHENZHEN), () => json({ current: { ...CURRENT.current, [key]: ' ' } })]);
       assert.equal(await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP }), null);
     });
   }
-  test('数字零值合法', async () => {
+  test('数値のゼロは有効', async () => {
     resetWeatherCache();
     const fake = fakeFetch([
       () => json(SHENZHEN),

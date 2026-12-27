@@ -13,7 +13,7 @@ export const ROUTE = '/dsh-pet-7340';
 export const OWNER = 'dsh-pet-baifan';
 
 /** 菜单项文案；宿主按文案回传点击，属于协议的一部分。 */
-export const LABEL = '吃白饭';
+export const LABEL = 'ごはんタイム';
 
 /** 玩法 id：对应配置里的 animations.<id>。 */
 export const ACTIVITY = 'baifan';
@@ -65,13 +65,13 @@ export const CFG = {
 
 /** 台词池：只在合适的节拍上说一句，其余时间闭嘴，否则气泡会糊在演出上。 */
 export const LINES = {
-  start: ['开饭了——', '白饭时间到！', '饿了饿了饿了'],
-  down: ['等我下去……', '下面有饭香', '让一让，我下去了'],
-  expect: ['饭呢？饭呢？', '快点快点', '……还没好吗'],
-  drop: ['掉下来了！', '接住！', '来了来了'],
-  bowl: ['碗饭最香', '这个碗我要了', '再来一碗'],
-  ball: ['饭团饭团', '一口一个', '捏得刚好'],
-  full: ['嗝——还能吃！', '这点不够塞牙缝', '再来十份'],
+  start: ['ごはんの時間だよー！', '白ごはん、いただきます！', 'おなかぺこぺこー！'],
+  down: ['ちょっと下りるね…', '下からいいにおいがする！', '通して通して、下りるよー'],
+  expect: ['ごはんは？ ごはんは？', 'はやくはやく！', '……まだかな？'],
+  drop: ['ごはんが落ちてきたー！', 'キャッチ！', 'きたきたー！'],
+  bowl: ['やっぱりどんぶりが最高！', 'このお茶碗、わたしの！', 'おかわり！'],
+  ball: ['おにぎり、おにぎり！', 'ひと口でぺろり！', 'いい握り加減！'],
+  full: ['げっぷ……まだまだ食べられる！', 'これっぽっちじゃ足りないよ', 'もう10皿おかわり！'],
 } as const;
 
 /** 样式表去重标记（与 dsh-pet 的 data-plugin-css 约定一致）。 */
@@ -104,7 +104,7 @@ export const CSS = [
   '.bf-score .plus{position:absolute;right:-6px;top:-10px;font-size:13px;font-weight:800;',
   'color:#e8825a;text-shadow:0 1px 0 #fff}',
   '.bf-toast{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);',
-  'padding:8px 16px;border-radius:999px;font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;',
+  'padding:8px 16px;border-radius:999px;font:500 13px/1.5 "DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",system-ui,sans-serif;',
   'background:rgba(34,52,74,.88);color:#fff;opacity:0;transition:opacity .25s ease;pointer-events:none}',
   '.bf-toast.show{opacity:1}',
 ].join('');

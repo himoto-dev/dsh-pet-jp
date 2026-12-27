@@ -58,7 +58,7 @@ export interface ServiceDef {
 export const BUILTIN_SERVICES: readonly ServiceDef[] = [
   {
     id: 'deepseek-official',
-    label: 'DeepSeek 官方',
+    label: 'DeepSeek 公式',
     keyName: 'DEEPSEEK_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.deepseek.com',
@@ -116,10 +116,10 @@ export function serviceKeyName(service: string): KeyName {
 /**
  * 取服务商显示名。
  * @param service - 服务商 id。
- * @returns 内置服务的中文名；自定义与未知值为「自定义」。
+ * @returns 内置服务的显示名；自定义与未知值为「カスタム」。
  */
 export function serviceLabel(service: string): string {
-  return builtinService(service)?.label ?? '自定义';
+  return builtinService(service)?.label ?? 'カスタム';
 }
 
 /** 地址归一：去首尾空白与尾斜杠，再抹掉末尾的版本段，供「是否同一家」比较。 */

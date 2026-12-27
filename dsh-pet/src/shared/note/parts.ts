@@ -123,14 +123,14 @@ function iconButton(className: string, icon: NoteIconName, label: string): HTMLB
 export function createNoteParts(): NotePanelParts {
   const root = element('div', 'dsh-pet-note');
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', '笔记');
+  root.setAttribute('aria-label', 'ノート');
 
   const head = element('div', 'dsh-pet-note-head');
-  const headTitle = element('span', 'dsh-pet-note-title', '笔记');
+  const headTitle = element('span', 'dsh-pet-note-title', 'ノート');
   const count = element('span', 'dsh-pet-note-count', '');
   count.setAttribute('aria-live', 'polite');
-  const closeButton = iconButton('', 'close', '关闭笔记面板');
-  const jumpTodoButton = iconButton('', 'todo', '打开待办面板');
+  const closeButton = iconButton('', 'close', 'ノートパネルを閉じる');
+  const jumpTodoButton = iconButton('', 'todo', 'ToDoパネルを開く');
   head.append(headTitle, count, jumpTodoButton, closeButton);
 
   // ── 列表屏 ──
@@ -138,11 +138,11 @@ export function createNoteParts(): NotePanelParts {
   const searchRow = element('div', 'dsh-pet-note-search');
   const search = element('input', 'dsh-pet-note-input');
   search.type = 'search';
-  search.placeholder = '搜索标题与正文…';
+  search.placeholder = 'タイトルと本文を検索…';
   search.autocomplete = 'off';
-  search.setAttribute('aria-label', '搜索笔记');
-  const filterButton = button('dsh-pet-note-filter', '全部', '筛选笔记');
-  const newButton = button('dsh-pet-note-iconbtn', '＋', '新建笔记');
+  search.setAttribute('aria-label', 'ノートを検索');
+  const filterButton = button('dsh-pet-note-filter', 'すべて', 'ノートを絞り込み');
+  const newButton = button('dsh-pet-note-iconbtn', '＋', 'ノートを新規作成');
   searchRow.append(search, filterButton, newButton);
   const list = element('ul', 'dsh-pet-note-list');
   list.hidden = true;
@@ -150,12 +150,12 @@ export function createNoteParts(): NotePanelParts {
   const chipRow = element('div', 'dsh-pet-note-chiprow');
   const chip = element('span', 'dsh-pet-note-chip');
   const chipText = element('span', 'dsh-pet-note-chip-text', '');
-  const chipClear = button('dsh-pet-note-chip-x', '✕', '清除「来自待办」筛选');
+  const chipClear = button('dsh-pet-note-chip-x', '✕', '「ToDoから」の絞り込みを解除');
   chip.append(chipText, chipClear);
   chipRow.append(chip);
   chipRow.hidden = true;
   const empty = element('div', 'dsh-pet-note-empty');
-  const emptyTitle = element('div', 'dsh-pet-note-empty-title', '加载中…');
+  const emptyTitle = element('div', 'dsh-pet-note-empty-title', '読み込み中…');
   const emptyHint = element('div', 'dsh-pet-note-empty-hint', '');
   empty.append(emptyTitle, emptyHint);
   listView.append(searchRow, chipRow, list, empty);
@@ -163,36 +163,36 @@ export function createNoteParts(): NotePanelParts {
   // ── 详情屏 ──
   const detailView = element('div', 'dsh-pet-note-view');
   const detailHead = element('div', 'dsh-pet-note-head');
-  const backButton = iconButton('', 'back', '返回笔记列表');
-  const pinButton = iconButton('', 'pin', '置顶');
-  const archiveButton = iconButton('', 'archive', '归档');
-  const deleteButton = iconButton('dsh-pet-note-danger', 'trash', '删除');
-  const editToggle = iconButton('', 'edit', '编辑');
+  const backButton = iconButton('', 'back', 'ノート一覧に戻る');
+  const pinButton = iconButton('', 'pin', 'ピン留め');
+  const archiveButton = iconButton('', 'archive', 'アーカイブ');
+  const deleteButton = iconButton('dsh-pet-note-danger', 'trash', '削除');
+  const editToggle = iconButton('', 'edit', '編集');
   detailHead.append(backButton, pinButton, archiveButton, deleteButton, editToggle);
 
   const bodyBox = element('div', 'dsh-pet-note-body');
   const titleInput = element('input', 'dsh-pet-note-titleinput');
   titleInput.type = 'text';
-  titleInput.placeholder = '未命名笔记';
+  titleInput.placeholder = '無題のノート';
   titleInput.maxLength = 160;
-  titleInput.setAttribute('aria-label', '笔记标题');
+  titleInput.setAttribute('aria-label', 'ノートのタイトル');
   const metaRow = element('div', 'dsh-pet-note-metarow');
   const categoryWrap = element('label', 'dsh-pet-note-mini');
-  categoryWrap.append(element('span', 'dsh-pet-note-mini-label', '分类'));
+  categoryWrap.append(element('span', 'dsh-pet-note-mini-label', 'カテゴリ'));
   const categoryInput = element('input', 'dsh-pet-note-input');
   categoryInput.type = 'text';
-  categoryInput.placeholder = '未分类';
+  categoryInput.placeholder = '未分類';
   categoryInput.maxLength = 40;
-  categoryInput.setAttribute('aria-label', '笔记分类');
+  categoryInput.setAttribute('aria-label', 'ノートのカテゴリ');
   categoryWrap.append(categoryInput);
-  const todoButton = button('dsh-pet-note-linkbtn', '不关联待办', '关联待办');
+  const todoButton = button('dsh-pet-note-linkbtn', 'ToDoなし', 'ToDoを関連付ける');
   // 标题、分类、关联待办同处一行：面板窄，省下一行能多露一行正文。
   // 标题是弹性项（flex:1 + min-width:0），分类与按钮按内容取宽，窄面板下优先压标题。
   metaRow.append(titleInput, categoryWrap, todoButton);
 
   const textarea = element('textarea', 'dsh-pet-note-textarea');
-  textarea.placeholder = '写点什么…支持 Markdown';
-  textarea.setAttribute('aria-label', '笔记正文');
+  textarea.placeholder = '書いてみましょう…Markdown 対応';
+  textarea.setAttribute('aria-label', 'ノートの本文');
   textarea.hidden = true;
   const preview = element('div', 'dsh-pet-note-preview');
   preview.hidden = true;

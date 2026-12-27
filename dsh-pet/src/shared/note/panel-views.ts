@@ -78,7 +78,7 @@ export function createNoteViews(ctx: NotePanelContext, saver: NoteSaver): NoteVi
       now: Date.now(),
       todoTitles: todoTitlesOf(ctx),
     });
-    parts.filterButton.textContent = ctx.query.archived ? '已归档' : (ctx.query.category ?? '全部');
+    parts.filterButton.textContent = ctx.query.archived ? 'アーカイブ済み' : (ctx.query.category ?? 'すべて');
     parts.filterButton.classList.toggle('is-on', isFiltering(ctx.query));
     // 计数归 renderNoteList 管：这里再写一次会把它刚算好的「N 篇」覆盖成空字符串。
   };
@@ -158,7 +158,7 @@ export function createNoteViews(ctx: NotePanelContext, saver: NoteSaver): NoteVi
     box.value = result.text;
     syncNoteTextareaHeight(box);
     ctx.draft.body = result.text;
-    parts.chars.textContent = `${Array.from(result.text).length} 字`;
+    parts.chars.textContent = `${Array.from(result.text).length} 文字`;
     // 变换后浏览器会重排，等一帧再恢复选区，否则在某些引擎上会被重置到末尾。
     requestAnimationFrame(() => {
       box.focus();
@@ -172,7 +172,7 @@ export function createNoteViews(ctx: NotePanelContext, saver: NoteSaver): NoteVi
     if (ctx.disposed) return;
     if (!notesResult.ok) {
       setNoteError(parts, notesResult.message);
-      parts.emptyTitle.textContent = '笔记加载失败，关掉面板再开一次试试';
+      parts.emptyTitle.textContent = 'ノートを読み込めませんでした。パネルを閉じて開き直してください';
       parts.emptyHint.textContent = '';
       parts.empty.hidden = false;
       return;
@@ -246,7 +246,7 @@ export function createNoteViews(ctx: NotePanelContext, saver: NoteSaver): NoteVi
   };
 
   const bootstrap = (): void => {
-    parts.emptyTitle.textContent = '加载中…';
+    parts.emptyTitle.textContent = '読み込み中…';
     parts.emptyHint.textContent = '';
     parts.empty.hidden = false;
     parts.list.hidden = true;

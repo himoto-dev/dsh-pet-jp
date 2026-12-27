@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="ja">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>透明 WebM 效果预览</title>
+  <title>透過 WebM プレビュー</title>
   <style>
     :root {
       --bg: #f4f5f7;
@@ -23,7 +23,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      font-family: "Segoe UI", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
       letter-spacing: 0;
     }
 
@@ -180,66 +180,66 @@
 
 <body>
   <header>
-    <h1>透明 WebM 效果预览</h1>
+    <h1>透過 WebM プレビュー</h1>
     <div class="toolbar">
-      <button type="button" id="play-all">全部播放</button>
-      <button type="button" id="pause-all">全部暂停</button>
+      <button type="button" id="play-all">すべて再生</button>
+      <button type="button" id="pause-all">すべて一時停止</button>
       <span class="count" id="count"></span>
-      <button type="button" id="bg-checker" class="active">棋盘格</button>
-      <button type="button" id="bg-white">白色</button>
-      <button type="button" id="bg-black">黑色</button>
-      <input id="filter" type="search" placeholder="搜索文件名">
+      <button type="button" id="bg-checker" class="active">チェッカー柄</button>
+      <button type="button" id="bg-white">白</button>
+      <button type="button" id="bg-black">黒</button>
+      <input id="filter" type="search" placeholder="ファイル名で検索">
     </div>
   </header>
 
   <main>
     <div class="grid" id="grid"></div>
-    <div class="empty" id="empty">没有匹配的视频</div>
+    <div class="empty" id="empty">一致する動画がありません</div>
   </main>
 
   <script>
     const files = [
-      "被鼠标拖拽悬空反馈.webm",
-      "被吓一跳（炸毛）.webm",
-      "超大伸懒腰.webm",
-      "吃白饭.webm",
-      "吹气球.webm",
-      "打瞌睡被惊醒.webm",
-      "大口吃零食.webm",
-      "待机呼吸休闲.webm",
-      "点击回应 - 傲娇生气（侧身展示）.webm",
-      "点击回应 - 害羞惊讶.webm",
-      "点击回应 - 开心跃动.webm",
-      "动物环绕.webm",
-      "东张西望.webm",
-      "哈欠连天.webm",
-      "鲸鱼吐泡泡特效.webm",
-      "可爱宅舞.webm",
-      "蓝鲸现世.webm",
-      "螃蟹走路.webm",
-      "女仆屈膝礼仪.webm",
-      "轻快记录.webm",
-      "轻快摇摆舞.webm",
-      "深度思考碎碎念.webm",
-      "偷吃零食被抓住.webm",
-      "玩水枪.webm",
-      "玩游戏气急败坏.webm",
-      "小幅度原地 360 度旋转展示.webm",
-      "小提琴演奏.webm",
-      "写代码.webm",
-      "用鲸鱼尾巴拍打地面.webm",
-      "悠闲哼歌.webm",
-      "优雅女仆舞.webm",
-      "原地蹲下玩玩具汽车.webm",
-      "原地漂浮踏步.webm",
-      "原地敲击桌面互动.webm",
-      "原地跳跃抓碎头顶物品.webm",
-      "原地小憩沉眠.webm",
-      "原地重力下蹲压缩.webm",
-      "原地专心玩魔方.webm",
-      "原地左转奔跑.webm",
-      "照镜子.webm",
-      "整体换装试色.webm"
+      "つままれてゆらゆら.webm",
+      "びっくり仰天.webm",
+      "のびのび大あくび.webm",
+      "白ごはんを食べる.webm",
+      "風船をふくらます.webm",
+      "うとうとから飛び起きる.webm",
+      "おやつをほおばる.webm",
+      "まったり呼吸.webm",
+      "タップ反応-ツンデレぷんぷん.webm",
+      "タップ反応-照れびっくり.webm",
+      "タップ反応-うれしジャンプ.webm",
+      "動物たちがぐるぐる.webm",
+      "きょろきょろ.webm",
+      "あくび連発.webm",
+      "クジラのしゃぼん玉.webm",
+      "かわいいアニソンダンス.webm",
+      "青いクジラ降臨.webm",
+      "カニ歩き.webm",
+      "メイドのカーテシー.webm",
+      "ルンルンおメモ帳.webm",
+      "軽やかスイングダンス.webm",
+      "しんこく思考中.webm",
+      "おやつを摘まみ食い.webm",
+      "水鉄砲あそび.webm",
+      "ゲームに負けてぷんぷん.webm",
+      "くるっと360度ターン.webm",
+      "バイオリン演奏.webm",
+      "コードを書く.webm",
+      "クジラのしっぽでぺしぺし.webm",
+      "ごきげん鼻歌.webm",
+      "優雅なメイドダンス.webm",
+      "しゃがんでおもちゃの車あそび.webm",
+      "その場でふわふわ足踏み.webm",
+      "その場でトントン机あそび.webm",
+      "ジャンプして頭上のおやつをキャッチ.webm",
+      "うとうとお昼寝.webm",
+      "その場でぺたんこスクワット.webm",
+      "夢中でルービックキューブ.webm",
+      "その場で左ターンしてダッシュ.webm",
+      "鏡の前で身だしなみ.webm",
+      "衣装替えで色みチェック.webm"
     ];
 
     const grid = document.getElementById("grid");

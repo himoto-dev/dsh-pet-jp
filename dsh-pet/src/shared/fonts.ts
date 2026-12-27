@@ -15,18 +15,17 @@ export interface FontPreset {
 }
 
 /** 字体预设清单：顺序即设置页下拉框的显示顺序（第一项为默认）。
- *  candy 是唯一随包发布的字体，CSS 名 "ShangshouSoftCandy" 由我们自己起，改名须同步两端的 @font-face。
- *  其余都是系统字体，机器上没装时由字体栈后面的兜底自然回退，不报错也不空白。 */
+ *  candy は互換性のため id を据え置き、中身は日本向けに同梱する Noto Sans JP（可変ウェイト 100–900）へ差し替え。CSS 名 "DshPetGothic" は両端の @font-face と一致させる。
+ *  その他のフォントはOS依存で、入っていなければ後続のフォールバックが使われる（空白やエラーにはならない）。 */
 export const FONT_PRESETS: FontPreset[] = [
   {
     id: 'candy',
-    stack:
-      '"ShangshouSoftCandy","Yuanti SC","YouYuan","幼圆","Comic Sans MS","PingFang SC","Microsoft YaHei",sans-serif',
+    stack: '"DshPetGothic","Noto Sans JP","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif',
   },
-  { id: 'yahei', stack: '"Microsoft YaHei","PingFang SC",sans-serif' },
-  { id: 'youyuan', stack: '"YouYuan","Yuanti SC",sans-serif' },
-  { id: 'kaiti', stack: '"KaiTi","STKaiti",serif' },
-  { id: 'simsun', stack: '"SimSun","Songti SC",serif' },
+  { id: 'yahei', stack: '"Microsoft YaHei","PingFang SC","Noto Sans JP",sans-serif' },
+  { id: 'youyuan', stack: '"YouYuan","Yuanti SC","Hiragino Maru Gothic ProN",sans-serif' },
+  { id: 'kaiti', stack: '"KaiTi","STKaiti","Yu Mincho",serif' },
+  { id: 'simsun', stack: '"SimSun","Songti SC","Yu Mincho",serif' },
   { id: 'comic', stack: '"Comic Sans MS","Comic Sans",cursive' },
   { id: 'system', stack: 'system-ui,sans-serif' },
 ];
@@ -43,7 +42,7 @@ export const DEFAULT_FONT: FontConfig = {
   followPet: true,
 };
 
-/** 按 id 取字体栈；id 非法或缺失回退清单首项（软糖体），渲染层不再自行兜底。 */
+/** 按 id 取字体栈；id 不正または未指定なら先頭（Noto Sans JP）へフォールバックする。 */
 export function fontStackOf(id: string): string {
   return (FONT_PRESETS.find((p) => p.id === id) ?? FONT_PRESETS[0]).stack;
 }

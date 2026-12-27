@@ -1,8 +1,9 @@
 /**
- * 文案组装：把命中的节日、节气与时段拼成一句话，另提供历史消息用的时间前缀。
+ * 文言の組み立て：該当する行事・季節休みと時間帯を 1 文にまとめ、履歴メッセージ用の時刻接頭辞も作ります。
  *
- * 不读时钟、不碰 IO；候选由 ./lunar 提供，城市与天气由调用方查好后经 env 传入。
- * 必须始终成立：同一日期多次调用结果一致，不依赖调用顺序；不传 env 时输出与加入环境前逐字相同。
+ * 時計は読まず IO も触りません。候補は ./lunar と ./entries が供給し、都市と天気は呼び出し側が調べて env で渡します。
+ * 不変条件：同じ日時での呼び出し結果は毎回同じで、呼び出し順に依存しません。env を渡さない出力は
+ * 環境情報を追加する前と同じ語順・同じ内容になります。
  * @module dsh-pet/src/host/time-context/context
  */
 import { MAX_AHEAD, MAX_LOOKBACK, SEASON_ENTRIES } from './entries.ts';
@@ -19,55 +20,55 @@ import {
   pad2,
   timeSlotOf,
 } from './constants.ts';
-import { dayOfYear, dayOfYearOf, entriesAt } from './lunar.ts';
+import { dayOfYear, entriesAt, seasonRangeOf } from './lunar.ts';
 
-/** 时间行里附带的环境事实（城市与天气）。 */
+/** 時刻行に添える環境情報（都市と天気）。 */
 export interface TimeContextEnv {
-  /** 省 / 州（如“江西省”）；缺省 = 不知道省份，地点只写城市。 */
+  /** 都道府県（例：「東京都」）。省略時は都道府県不明として都市名だけを書きます。 */
   readonly region?: string;
-  /** 市（如“南昌市”）；缺省 = 不知道在哪，连“你在……”一起省掉。 */
+  /** 市（例：「大阪市」）。省略時は居場所不明として「あなたは…にいる」ごと省きます。 */
   readonly city?: string;
-  /** 此刻天气；缺省 = 没有可用天气，只写一句“这次没查到”的交代，防止模型自己编。 */
+  /** 現在の天気。省略時は天気なしとみなし、モデルが推測しないよう「取得できなかった」と添えます。 */
   readonly weather?: WeatherFacts;
 }
 
-/** 天气事实：只用于拼一句口语，不承诺展示格式。 */
+/** 天気の事実：口語の 1 文にまとめるためだけに使い、表示形式は約束しません。 */
 export interface WeatherFacts {
-  /** 天气短语（如“阴”）。 */
+  /** 天気の短い表現（例：「くもり」）。 */
   readonly summary: string;
-  /** 气温（°C）。 */
+  /** 気温（°C）。 */
   readonly temperatureC: number;
   /** 体感温度（°C）。 */
   readonly apparentC: number;
-  /** 相对湿度（%）。 */
+  /** 相対湿度（%）。 */
   readonly humidityPercent: number;
-  /** 风速（km/h）。 */
+  /** 風速（km/h）。 */
   readonly windKph: number;
 }
 
 /**
- * 相位 → 从句措辞。
- * @param entry - 节日条目；`name`/`spoken`/`span` 决定措辞与默认窗口。
- * @param delta - 相对节日起始日的天数：> 0 = 还有这么多天；0 = 起始当天；< 0 = 已在节期内或过后。
+ * 行事の段階に応じた言い回し。
+ * @param entry - 行事エントリ。name / spoken / span が言い回しと既定の窓を決めます。
+ * @param delta - 行事開始日からの差日数：正ならその日数後の開始、0 は当日、負なら期間中または終了後。
  */
 function phraseOf(entry: Entry, delta: number): string {
   const span = entry.span ?? DEFAULT_SPAN;
-  if (delta > 0) return delta === 1 ? '明天就是' + entry.name : '快要过' + entry.name + '了';
-  if (delta === 0) return '今天是' + (entry.spoken ?? entry.name);
-  // 节期内（长假分段说，避免十几天重复同一句）：进入节日体的第 daysIn + 1 天
+  if (delta > 0) return delta === 1 ? '明日は' + entry.name : 'もうすぐ' + entry.name;
+  if (delta === 0) return '今日は' + (entry.spoken ?? entry.name);
+  // 期間中（長期休みは日数で区切って同じ文の繰り返しを避けます）：期間に入って daysIn + 1 日目
   const daysIn = -delta;
   if (daysIn < span) {
-    return span - daysIn === 1 ? entry.name + '假期最后一天了' : '还在' + entry.name + '假期里';
+    return span - daysIn === 1 ? '今日は' + entry.name + 'の最終日' : 'まだ' + entry.name + 'が続いています';
   }
-  // 节后：rest 是「结束后第几天」（0 起）
+  // 終了後：rest は「終了から何日目か」（0 始まり）
   const rest = daysIn - span;
-  return rest <= 1 ? entry.name + '刚过完' : entry.name + '这么快就过完了';
+  return rest <= 1 ? entry.name + 'は終わったばかり' : entry.name + 'もあっという間でした';
 }
 
 /**
- * 条目 → 候选从句（不在自身窗口内则返回 undefined）。
- * @param ranked - 已排序条目；`priority` 高者先出候选。
- * @param delta - 相对节日起始日的天数。
+ * エントリ → 候補の句（自身の窓の外なら undefined）。
+ * @param ranked - 並び替え済みエントリ。priority が小さいほど先に候補になります。
+ * @param delta - 行事開始日からの差日数。
  */
 function candidateOf(ranked: RankedEntry, delta: number): Candidate | undefined {
   const { entry, priority } = ranked;
@@ -83,35 +84,35 @@ function candidateOf(ranked: RankedEntry, delta: number): Candidate | undefined 
   return { clause: phraseOf(entry, delta), priority };
 }
 
-/** 假期区间 → 候选从句（不在窗口内返回 undefined）。 */
+/** 期間エントリ → 候補の句（窓の外なら undefined）。 */
 function seasonCandidateOf(date: Date): Candidate | undefined {
   const year = date.getFullYear();
   const today = dayOfYear(date);
   for (const ranked of SEASON_ENTRIES) {
     const { entry, priority, from: fromMd, to: toMd } = ranked;
     const name = entry.name;
-    const from = dayOfYearOf(year, fromMd);
-    const to = dayOfYearOf(year, toMd);
+    const { from, to } = seasonRangeOf(year, fromMd, toMd, today);
     if (today < from) {
       const ahead = from - today;
       if (ahead > SEASON_AHEAD) continue;
-      return { clause: ahead === 1 ? '明天就放' + name + '了' : '快要放' + name + '了', priority };
+      return { clause: ahead === 1 ? '明日から' + name : 'もうすぐ' + name, priority };
     }
     if (today <= to) {
-      if (today === from) return { clause: name + '开始了', priority };
-      if (to - today < SEASON_ENDING_AHEAD) return { clause: name + '快结束了', priority };
-      return { clause: '正在放' + name, priority };
+      if (today === from) return { clause: name + 'が始まりました', priority };
+      if (to - today < SEASON_ENDING_AHEAD) return { clause: name + 'も残りわずかです', priority };
+      return { clause: name + 'の真っ最中です', priority };
     }
     const rest = today - to - 1;
-    if (rest >= SEASON_AFTER) continue;
-    return { clause: rest <= 1 ? name + '刚结束' : name + '这么快就过完了', priority };
+    if (rest < SEASON_AFTER) {
+      return { clause: rest <= 1 ? name + 'が終わったところ' : name + 'もあっという間でした', priority };
+    }
   }
   return undefined;
 }
 
 /**
- * 节日从句：扫描窗口内枚举每一天命中的条目、算出各自相位与措辞，取优先级最小（数组里最靠前）的那个。
- * @returns 如「今天是大年初一」「快要过国庆节了」「还在春节假期里」「正在放暑假」；无节日时 ''。
+ * 行事の句：窓内の毎日を数え上げて該当エントリの段階と言い回しを求め、優先度が最小（配列で先頭）のものを選びます。
+ * @returns 例「今日は元日」「もうすぐクリスマス」「まだお正月が続いています」「夏休みの真っ最中です」。該当なしは ''。
  */
 function holidayClauseOf(date: Date): string {
   let best: Candidate | undefined;
@@ -127,109 +128,113 @@ function holidayClauseOf(date: Date): string {
 }
 
 /**
- * 节日从句。
+ * 行事の句。
  *
- * @param date - 当前时刻。
- * @returns 如「今天是大年初一」；无节日或 `date` 非法时返回空串。
+ * @param date - 現在時刻。
+ * @returns 例「今日は元日」。行事なし、または date が不正なら空文字列。
  */
 export function festivalOf(date: Date): string {
   return Number.isNaN(date.getTime()) ? '' : holidayClauseOf(date);
 }
 
-/** 数值转口语：整数不带小数点，非整数留一位。 */
+/** 数値を口語に：整数は小数点なし、非整数は小数 1 桁。 */
 function numText(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 /**
- * 地点短语：省 + 市。
+ * 場所の表現：都道府県 + 市。
  *
- * 省市互相包含时只留一个（“北京市 / 北京”不该写成“北京市北京”），拉丁文地名之间补空格。
- * 拼装留给提示词这一层：宿主的 /environment 只给两段原始数据。
+ * 都道府県と市が互いを含む場合は片方だけ残し、ラテン文字の地名は空白で区切ります。
+ * 組み立てはプロンプト側に任せ、ホストの /environment は 2 つの生データだけを返します。
  *
- * @param region - 省 / 州；空串或缺省表示没有这一段。
- * @param city - 市；空串或缺省表示不知道在哪。
- * @returns 展示用地点；城市未知时 undefined。
+ * @param region - 都道府県。空文字または省略ならこの部分なし。
+ * @param city - 市。空文字または省略なら居場所不明。
+ * @returns 表示用の場所。都市が不明なら undefined。
  */
 function placeTextOf(region: string | undefined, city: string | undefined): string | undefined {
   if (city === undefined || city === '') return undefined;
   if (region === undefined || region === '' || region === city) return city;
   if (region.includes(city)) return region;
   if (city.includes(region)) return city;
-  return /[\u4e00-\u9fa5]$/u.test(region) ? region + city : region + ' ' + city;
+  return /[\u3040-\u30ff\u4e00-\u9faf]$/u.test(region) ? region + city : region + ' ' + city;
 }
 
-/** 天气从句：有数据时拼一句口语，没有时给出“别编”的交代。 */
+/** 天気の句：データがあれば口語 1 文、なければ「推測しない」旨を添えます。 */
 function weatherClauseOf(weather: WeatherFacts | undefined): string {
-  if (weather === undefined) return '外面的天气这次没查到，主人问起就说不知道、别编';
+  if (weather === undefined)
+    return '外の天気は今回取得できなかったので、聞かれたら分からないと答え、推測で話さないでください';
   return (
-    '外面' +
+    '外は' +
     weather.summary +
-    '，气温 ' +
+    '、気温 ' +
     numText(weather.temperatureC) +
-    '°C，体感 ' +
+    '°C、体感 ' +
     numText(weather.apparentC) +
-    '°C，湿度 ' +
+    '°C、湿度 ' +
     numText(weather.humidityPercent) +
-    '%，风速 ' +
+    '%、風速 ' +
     numText(weather.windKph) +
     ' km/h'
   );
 }
 
 /**
- * 生成注入 system 末尾的时间背景（一行）。
- * @param date - 当前时刻（生产调用方传 new Date()；测试传固定日期）。
- * @param env - 可选的环境事实：传了就多写地点与天气，不传则与加入环境前逐字一致。
- * @returns 形如
- *   `【当下】你在江西省南昌市（按网络粗估，不一定准），现在是2026年10月8日星期四 21:32，晚上，工作日，外面阴，气温 13.1°C，体感 12.9°C，湿度 84%，风速 2 km/h。这只是背景，……`
- *   无节日时中间那一段省略；非法 Date → 空串（调用方据此不加这一行）。
+ * system の末尾に差し込む時間背景（1 行）を生成します。
+ * @param date - 現在時刻（本番は new Date()、テストは固定日時）。
+ * @param env - 任意の環境情報。渡すと場所と天気を書き足し、渡さなければ環境情報追加前と同じ内容です。
+ * @returns 例
+ *   `【現在】あなたは東京都新宿区にいる（ネットワークからのおおまかな推定なので、正確とは限らない）。今は2026年10月8日木曜日 21:32、夜、平日、外はくもり、気温 13.1°C、体感 12.9°C、湿度 84%、風速 2 km/h。これはあくまで背景情報です。…`
+ *   行事がなければ中ほどの句を省きます。不正な Date は空文字列（呼び出し側は行を足しません）。
  */
 export function timeContextOf(date: Date, env?: TimeContextEnv): string {
-  // 非法 Date 的 getFullYear()/getDay() 都返回 NaN，直接拼会产出「NaN年NaN月」——显式挡掉
+  // 不正な Date の getFullYear()/getDay() は NaN になるため、そのまま繋ぐと「NaN年NaN月」になるのを明示的に防ぎます
   if (Number.isNaN(date.getTime())) return '';
   const day = date.getDay();
   const hour = date.getHours();
   const holiday = holidayClauseOf(date);
-  // 地点带“粗估”括号：城市来自 IP 而不是主人亲口说的，不说明的话模型会当成事实报出来
+  // 場所に「おおまかな推定」の断りを添えます：都市は IP からの推定で本人が言ったわけではないためです
   const placeName = placeTextOf(env?.region, env?.city);
-  const place = placeName === undefined ? '' : '你在' + placeName + '（按网络粗估，不一定准），';
-  const weather = env === undefined ? '' : '，' + weatherClauseOf(env.weather);
+  const place =
+    placeName === undefined
+      ? ''
+      : 'あなたは' + placeName + 'にいる（ネットワークからのおおまかな推定なので、正確とは限らない）。';
+  const weather = env === undefined ? '' : '、' + weatherClauseOf(env.weather);
   return (
-    '【当下】' +
+    '【現在】' +
     place +
-    '现在是' +
+    '今は' +
     date.getFullYear() +
     '年' +
     (date.getMonth() + 1) +
     '月' +
     date.getDate() +
     '日' +
-    (WEEKDAYS[day] ?? '星期?') +
+    (WEEKDAYS[day] ?? '曜日不明') +
     ' ' +
     pad2(hour) +
     ':' +
     pad2(date.getMinutes()) +
-    '，' +
+    '、' +
     timeSlotOf(hour) +
-    '，' +
+    '、' +
     dayKindOf(day) +
-    (holiday ? '，' + holiday : '') +
+    (holiday ? '、' + holiday : '') +
     weather +
-    '。这只是背景，不必刻意报时，也别句句都提节日' +
-    (env === undefined ? '' : '或天气') +
-    '——多数时候正常说话就好，真贴切时才顺口带一句。'
+    '。これはあくまで背景情報です。わざわざ時刻を告げたり、毎回行事' +
+    (env === undefined ? '' : 'や天気') +
+    'に触れたりする必要はありません。ふだんは自然に話し、本当にぴったりなときだけ何気なく一言添えてください。'
   );
 }
 
 /**
- * 历史消息的时间前缀（对话历史专用）：`10月31日 22:53`，跨年时带年份。
+ * 履歴メッセージの時刻接頭辞（会話履歴専用）：`10月31日 22:53`。年をまたぐときは年を付けます。
  *
- * 不带方括号，由调用方决定怎么包；是否加前缀（阈值）也归调用方判断。
+ * 角括弧は付けず、呼び出し側が包み方を決めます。接頭辞を付けるか（しきい値）も呼び出し側が判断します。
  *
- * @param ts - 那条消息的发送时刻（毫秒时间戳，`memory.json` 里每条都带）。
- * @param now - 当前时刻；与发送时刻不同年时前缀带年份，消掉“哪一年”的歧义。
- * @returns `ts` 或 `now` 非法时返回空串（调用方据此不加前缀，原样发送）。
+ * @param ts - そのメッセージの送信時刻（ミリ秒タイムスタンプ、`memory.json` の各項目に付く値）。
+ * @param now - 現在時刻。送信時刻と年が違うときは年を付けて「どの年か」の曖昧さを消します。
+ * @returns `ts` または `now` が不正なら空文字列（呼び出し側は接頭辞を付けずそのまま送ります）。
  */
 export function historyStampOf(ts: number, now: Date): string {
   const at = new Date(ts);

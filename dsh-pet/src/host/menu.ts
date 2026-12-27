@@ -84,20 +84,28 @@ export class MenuRegistry {
    */
   register(raw: unknown): MenuRegisterResult {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return { ok: false, reason: 'bad-request', message: 'body 必须是 { owner, labels, target? }' };
+      return { ok: false, reason: 'bad-request', message: '本文は { owner, labels, target? } の形式にしてください' };
     }
     const body = raw as Record<string, unknown>;
     const owner = displayText(body.owner, OWNER_MAX);
     if (owner === null) {
-      return { ok: false, reason: 'invalid-owner', message: `owner 必须是 1–${OWNER_MAX} 字符的字符串（禁控制字符）` };
+      return {
+        ok: false,
+        reason: 'invalid-owner',
+        message: `owner は 1～${OWNER_MAX} 文字の文字列で指定してください（制御文字不可）`,
+      };
     }
 
     const rawLabels = body.labels;
     if (!Array.isArray(rawLabels) || rawLabels.length === 0) {
-      return { ok: false, reason: 'invalid-labels', message: 'labels 必须是非空数组' };
+      return { ok: false, reason: 'invalid-labels', message: 'labels は空でない配列で指定してください' };
     }
     if (rawLabels.length > ITEMS_MAX) {
-      return { ok: false, reason: 'too-many-items', message: `每个 owner 最多 ${ITEMS_MAX} 项` };
+      return {
+        ok: false,
+        reason: 'too-many-items',
+        message: `1 つの owner に指定できる項目は最大 ${ITEMS_MAX} 件です`,
+      };
     }
 
     const labels: string[] = [];
@@ -107,14 +115,14 @@ export class MenuRegistry {
         return {
           ok: false,
           reason: 'invalid-label',
-          message: `每个 label 必须是 1–${LABEL_MAX} 字符的字符串（禁控制字符）`,
+          message: `各 label は 1～${LABEL_MAX} 文字の文字列で指定してください（制御文字不可）`,
         };
       }
       if (!labels.includes(label)) labels.push(label); // 同 owner 内去重（保留首次出现的位置）
     }
 
     if (!this.owners.has(owner) && this.owners.size >= OWNERS_MAX) {
-      return { ok: false, reason: 'too-many-owners', message: `最多 ${OWNERS_MAX} 个 owner` };
+      return { ok: false, reason: 'too-many-owners', message: `owner は最大 ${OWNERS_MAX} 件です` };
     }
     // target 选填：不写 / null = both（老调用方只传 owner + labels 时一个字都不用改）；写了就必须
     // 是三个字面量之一——非法值只报错、不猜，免得第三方以为注册成功却看不到菜单。
@@ -125,7 +133,7 @@ export class MenuRegistry {
         return {
           ok: false,
           reason: 'invalid-target',
-          message: 'target 只能是 web / desktop / both（不写 = both）',
+          message: 'target は web / desktop / both のいずれかにしてください（省略時は both）',
         };
       }
       target = rawTarget as MenuTarget;
@@ -143,7 +151,11 @@ export class MenuRegistry {
   clear(rawOwner: unknown): { ok: true; removed: number } | { ok: false; reason: MenuFailure; message: string } {
     const owner = displayText(rawOwner, OWNER_MAX);
     if (owner === null) {
-      return { ok: false, reason: 'invalid-owner', message: `owner 必须是 1–${OWNER_MAX} 字符的字符串（禁控制字符）` };
+      return {
+        ok: false,
+        reason: 'invalid-owner',
+        message: `owner は 1～${OWNER_MAX} 文字の文字列で指定してください（制御文字不可）`,
+      };
     }
     const entry = this.owners.get(owner);
     if (!entry) return { ok: true, removed: 0 };

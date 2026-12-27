@@ -111,9 +111,9 @@ async function callApi(method, path, body) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 403) throw new Error('打开凭据已失效，请从桌宠菜单重新打开设置。');
-    if (response.status === 429) throw new Error('保存过于频繁，请稍等一分钟再试。');
-    throw new Error((data && (data.message || data.error)) || '本机接口暂时无法处理请求');
+    if (response.status === 403) throw new Error('開くための認証情報の有効期限が切れました。デスクトップペットのメニューから設定を開き直してください。');
+    if (response.status === 429) throw new Error('保存の間隔が短すぎます。1 分ほど待ってから再試行してください。');
+    throw new Error((data && (data.message || data.error)) || 'ローカルサービスが一時的にリクエストを処理できません');
   }
   return data;
 }

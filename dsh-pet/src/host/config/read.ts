@@ -26,7 +26,7 @@ export function migrateUserConfig(paths: ConfigPaths, log?: (message: string) =>
   } catch {
     return false; // 迁移失败：读取侧回落旧路径，不影响使用
   }
-  log?.(`用户配置已迁移到 JSONC：${legacy} → ${paths.userFile}`);
+  log?.(`ユーザー設定を JSONC に移行しました: ${legacy} → ${paths.userFile}`);
   return true;
 }
 
@@ -72,7 +72,10 @@ export function readPetConfigEntry(
  */
 export function readAllConfig(paths: ConfigPaths): Record<string, Record<string, unknown>> {
   const base = readJsonc(paths.defaultFile);
-  if (!base) throw new Error('dsh-pet: 内置默认配置缺失或解析失败（安装损坏）：' + paths.defaultFile);
+  if (!base)
+    throw new Error(
+      'dsh-pet: 組み込みの既定設定が見つからないか解析に失敗しました（インストールの破損）: ' + paths.defaultFile,
+    );
   const basePets = Array.isArray(base.pets) ? (base.pets as Record<string, unknown>[]) : [];
   const seenIds = new Set<string>();
   const out: Record<string, Record<string, unknown>> = {};
@@ -81,7 +84,7 @@ export function readAllConfig(paths: ConfigPaths): Record<string, Record<string,
   const userFile = effectiveUserFile(paths);
   const mainOverlay = userFile ? readJsonc(userFile) : undefined;
   if (userFile && !mainOverlay) {
-    warnOnce('file:' + userFile, '用户主配置解析失败，已按无用户配置处理：' + userFile);
+    warnOnce('file:' + userFile, 'ユーザー設定の解析に失敗したため、ユーザー設定なしとして処理します: ' + userFile);
   }
   out.main = mergeEntry(base, mainOverlay, 'main-config.jsonc', basePets, seenIds);
 
@@ -91,7 +94,7 @@ export function readAllConfig(paths: ConfigPaths): Record<string, Record<string,
   for (const file of scanPetFiles(paths.petDir)) {
     const parsed = readJsonc(file.path);
     if (!parsed) {
-      warnOnce('file:' + file.path, '文件宠物配置解析失败，已跳过：' + file.path);
+      warnOnce('file:' + file.path, 'ファイル型ペット設定の解析に失敗したためスキップします: ' + file.path);
       continue;
     }
     out[file.prefix] = mergeEntry(filePetBase, parsed, file.prefix + '-config.json', basePets, seenIds);
@@ -110,7 +113,10 @@ export function readAllConfig(paths: ConfigPaths): Record<string, Record<string,
  */
 export function readDefaultConfig(paths: ConfigPaths): Record<string, unknown> {
   const base = readJsonc(paths.defaultFile);
-  if (!base) throw new Error('dsh-pet: 内置默认配置缺失或解析失败（安装损坏）：' + paths.defaultFile);
+  if (!base)
+    throw new Error(
+      'dsh-pet: 組み込みの既定設定が見つからないか解析に失敗しました（インストールの破損）: ' + paths.defaultFile,
+    );
   return base;
 }
 

@@ -202,38 +202,42 @@ function isFilledString(value: unknown): value is string {
  * @throws {TypeError} 任一字段缺失、类型不符或 id 形态非法时。
  */
 export function validateBalanceProvider(def: unknown): asserts def is BalanceProvider {
-  if (!def || typeof def !== 'object') throw new TypeError('余额 provider 定义必须是对象');
+  if (!def || typeof def !== 'object') throw new TypeError('残高プロバイダーの定義はオブジェクトである必要があります');
   const provider = def as Record<string, unknown>;
 
   if (typeof provider.id !== 'string' || !PROVIDER_ID_PATTERN.test(provider.id)) {
-    throw new TypeError(`provider id 必须是小写 kebab-case，收到 ${JSON.stringify(provider.id)}`);
+    throw new TypeError(
+      `プロバイダー ID は小文字のケバブケースで指定してください（受信値: ${JSON.stringify(provider.id)}）`,
+    );
   }
   if (!isFilledString(provider.name)) {
-    throw new TypeError(`provider ${provider.id} 的 name 必须是非空字符串`);
+    throw new TypeError(`プロバイダー ${provider.id} の name は空でない文字列である必要があります`);
   }
   if (typeof provider.fetch !== 'function') {
-    throw new TypeError(`provider ${provider.id} 的 fetch 必须是函数`);
+    throw new TypeError(`プロバイダー ${provider.id} の fetch は関数である必要があります`);
   }
 
   const credential = provider.credential;
   if (credential !== undefined) {
     if (!credential || typeof credential !== 'object') {
-      throw new TypeError(`provider ${provider.id} 的 credential 必须是对象`);
+      throw new TypeError(`プロバイダー ${provider.id} の credential はオブジェクトである必要があります`);
     }
     const spec = credential as Record<string, unknown>;
     if (spec.mode === 'ref') {
       if (!isFilledString(spec.ref)) {
-        throw new TypeError(`provider ${provider.id} 的 credential.ref 必须是非空字符串`);
+        throw new TypeError(`プロバイダー ${provider.id} の credential.ref は空でない文字列である必要があります`);
       }
     } else if (spec.mode !== 'none') {
       throw new TypeError(
-        `provider ${provider.id} 的 credential.mode 必须是 ref 或 none，收到 ${JSON.stringify(spec.mode)}`,
+        `プロバイダー ${provider.id} の credential.mode は ref または none で指定してください（受信値: ${JSON.stringify(spec.mode)}）`,
       );
     }
   }
 
   const timeoutMs = provider.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new TypeError(`provider ${provider.id} 的 timeoutMs 必须是正有限数，收到 ${JSON.stringify(timeoutMs)}`);
+    throw new TypeError(
+      `プロバイダー ${provider.id} の timeoutMs は正の有限数である必要があります（受信値: ${JSON.stringify(timeoutMs)}）`,
+    );
   }
 }

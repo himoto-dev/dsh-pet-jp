@@ -1,27 +1,30 @@
 /**
- * dsh-pet HTTP 接口测试页的本地代理。
+ * dsh-pet HTTP インターフェーステストページのローカルプロキシー。
  *
- * 为什么需要它：宿主路由（src/host/index.ts）**不返回 CORS 头**——浏览器半侧之所以能用，
- * 是因为它由 DSH 自己的 Web 服务同源提供。测试页要么是 file://（Origin: null），
- * 要么是本地另一个端口，跨域请求会被浏览器直接拦掉（不是 404，是压根发不出去）。
- * 所以这里起一个同源小服务：转发到宿主，并补上 CORS 头。
+ * 必要な理由：ホストのルート（src/host/index.ts）は **CORS ヘッダーを返しません**。ブラウザ側が
+ * 使えるのは、DSH 自身の Web サービスと同じオリジンで配信されているからです。テストページは
+ * file://（Origin: null）か別ポートのローカルサーバーなので、クロスオリジンのリクエストは
+ * ブラウザに直接ブロックされます（404 ではなく、そもそも送信できません）。
+ * そこで、ここで同じオリジンの小さなサーバーを立て、ホストへ転送しつつ CORS ヘッダーを補います。
  *
- * 用法：
- *   node tools/api-tester.cjs                # 默认探测 3080，自动开浏览器
- *   node tools/api-tester.cjs --port 3080    # 指定宿主端口
- *   node tools/api-tester.cjs --no-open      # 不自动开浏览器
+ * 使い方：
+ *   node tools/api-tester.cjs                # 既定では 3080 を試し、ブラウザーを自動で開く
+ *   node tools/api-tester.cjs --port 3080    # ホストのポートを指定
+ *   node tools/api-tester.cjs --no-open      # ブラウザーを自動で開かない
  *
- * 也可以用 --dir 指向别的静态目录（默认 tools/ 自身），方便调试别的页面。
- * 只监听 127.0.0.1；这条命令不碰任何生产代码。
+ * --dir で別の静的ディレクトリ（既定は tools/ 自身）を指定でき、別のページのデバッグにも使えます。
+ * 127.0.0.1 のみで待ち受けます。このコマンドは本番コードに一切触れません。
  *
- * 另外它还扮演**第三方素材托管方**，让测试页能把"自己托管的 url"这条路走通：
- *   POST /__upload?name=<原文件名>   请求体 = 文件原始字节 → { ok, url, bytes }
- *   GET  /__uploads/<文件名>         把刚上传的文件原样送回去（带 CORS）
- * 上传落在系统临时目录（`<tmp>/dsh-pet-tester-uploads`），**不污染仓库**。
+ * さらに、**第三者の素材ホスティング事業者**の役も担い、テストページが「自分でホストした url」の
+ * 経路を通せるようにします：
+ *   POST /__upload?name=<元のファイル名>   リクエストボディ = ファイルの生バイト → { ok, url, bytes }
+ *   GET  /__uploads/<ファイル名>         アップロードされたファイルをそのまま返す（CORS 付き）
+ * アップロードはシステムの一時ディレクトリ（`<tmp>/dsh-pet-tester-uploads`）に置かれ、**リポジトリを汚しません**。
  *
- * 注意 /__uploads 的响应**必须带 CORS**：测试页在 8741、DSH 页面在另一个端口，浏览器端素材
- * 走的是 `fetch`，跨源就会被拦。这正是"外站 url 要对方自己配 CORS"那条规则的真实演示——
- * 换成桌面端（`el.src` 直连、媒体加载不走 CORS）则不需要。
+ * 注意：/__uploads のレスポンスには **必ず CORS を付ける**必要があります。テストページは 8741、
+ * DSH ページは別ポートで、ブラウザー側の素材取得は `fetch` を使うため、クロスオリジンだと
+ * ブロックされます。これは「外部サイトの url は相手側で CORS を設定する」というルールの実演です。
+ * デスクトップ版（`el.src` で直接読み込み、メディア取得は CORS を通らない）では不要です。
  */
 'use strict';
 
@@ -101,8 +104,8 @@ function forward(req, res) {
   upstream.on('error', (err) => {
     const msg =
       err.code === 'ECONNREFUSED'
-        ? `连不上宿主 http://127.0.0.1:${hostPort}——DSH 没在跑，或端口不对（页面上改端口，或启动时 --port 指定）`
-        : `转发失败：${err.message}`;
+        ? `ホスト http://127.0.0.1:${hostPort} に接続できません——DSH が起動していないか、ポートが違います（ページ上でポートを変更するか、起動時に --port で指定してください）`
+        : `転送に失敗しました：${err.message}`;
     res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', ...CORS });
     res.end(JSON.stringify({ proxyError: msg, target }, null, 2));
   });
@@ -147,7 +150,7 @@ function handleUpload(req, res, url) {
   try {
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   } catch (e) {
-    return json(500, { ok: false, error: '建上传目录失败：' + e.message });
+    return json(500, { ok: false, error: 'アップロード用ディレクトリの作成に失敗しました：' + e.message });
   }
 
   const out = fs.createWriteStream(file);
@@ -167,13 +170,13 @@ function handleUpload(req, res, url) {
 
   req.on('data', (chunk) => {
     bytes += chunk.length;
-    if (bytes > UPLOAD_MAX) fail(413, `文件太大（上限 ${Math.round(UPLOAD_MAX / 1024 / 1024)}MB）`);
+    if (bytes > UPLOAD_MAX) fail(413, `ファイルが大きすぎます（上限 ${Math.round(UPLOAD_MAX / 1024 / 1024)}MB）`);
   });
-  req.on('error', (e) => fail(400, '接收失败：' + e.message));
-  out.on('error', (e) => fail(500, '写盘失败：' + e.message));
+  req.on('error', (e) => fail(400, '受信に失敗しました：' + e.message));
+  out.on('error', (e) => fail(500, 'ディスクへの書き込みに失敗しました：' + e.message));
   out.on('finish', () => {
     if (done) return;
-    if (!bytes) return fail(400, '空文件');
+    if (!bytes) return fail(400, '空のファイルです');
     done = true;
     json(200, { ok: true, url: `http://127.0.0.1:${PROXY_PORT}/__uploads/${name}`, bytes, name });
   });
@@ -242,9 +245,9 @@ const server = http.createServer((req, res) => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`\n端口 ${PROXY_PORT} 已被占用。换个端口：node tools/api-tester.cjs --proxy-port 8742\n`);
+    console.error(`\nポート ${PROXY_PORT} はすでに使用されています。別のポートを指定してください：node tools/api-tester.cjs --proxy-port 8742\n`);
   } else {
-    console.error('\n代理启动失败：' + err.message + '\n');
+    console.error('\nプロキシーの起動に失敗しました：' + err.message + '\n');
   }
   process.exit(1);
 });
@@ -252,15 +255,15 @@ server.on('error', (err) => {
 server.listen(PROXY_PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PROXY_PORT}/${PAGE}`;
   console.log('');
-  console.log('  dsh-pet 接口测试页');
+  console.log('  dsh-pet インターフェーステストページ');
   console.log('  ─────────────────────────────────────────────');
-  console.log(`  测试页   ${url}`);
-  console.log(`  转发到   http://127.0.0.1:${hostPort}${PREFIX}`);
-  console.log(`  上传素材 ${UPLOAD_DIR}`);
-  console.log('           （测试页「上传视频」把文件放这儿，再由 /__uploads/ 提供出去，');
-  console.log('             模拟"第三方自己托管素材、只给一个 url"）');
+  console.log(`  テストページ   ${url}`);
+  console.log(`  転送先       http://127.0.0.1:${hostPort}${PREFIX}`);
+  console.log(`  アップロード素材 ${UPLOAD_DIR}`);
+  console.log('           （テストページの「動画をアップロード」で置いたファイルを /__uploads/ が配信し、');
+  console.log('             「第三者が自分で素材をホストし url だけ渡す」形を再現します）');
   console.log('');
-  console.log('  Ctrl+C 退出');
+  console.log('  Ctrl+C で終了');
   console.log('');
 
   if (NO_OPEN) return;

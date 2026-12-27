@@ -165,6 +165,7 @@ describe('mountPositionPicker —— 选点层交互', () => {
     });
     const root = env.appended[0]!;
     assert.equal(root.className, 'dsh-pet-pick');
+    assert.equal(root.attrs['aria-label'], 'ペットの移動先を選択：クリックで決定、右クリックでキャンセル');
     assert.equal(root.children.length, 0, '选点层本身不创建任何可见组件');
     assert.equal(root.listeners.has('pointermove'), false, '没有鼠标跟随元素就不必监听 pointermove');
 
@@ -219,14 +220,15 @@ describe('mountPositionPicker —— 选点层交互', () => {
       doc: env.doc,
       win: env.win,
       onError: (message) => errors.push(message),
-      fetcher: async () => response(200, { ok: false, reason: 'bad-request', message: '没有可用的移动动画' }),
+      fetcher: async () =>
+        response(200, { ok: false, reason: 'bad-request', message: '利用できる移動アニメーションがありません' }),
     });
     env.appended[0]!.fire('click', click(0, 500, 250));
     await flush();
-    assert.deepEqual(errors, ['没有可用的移动动画']);
+    assert.deepEqual(errors, ['利用できる移動アニメーションがありません']);
     const toast = env.appended.find((el) => el.className === 'dsh-pet-pick-toast');
     assert.ok(toast);
-    assert.equal(toast.textContent, '指定位置失败：没有可用的移动动画');
+    assert.equal(toast.textContent, '位置の指定に失敗しました：利用できる移動アニメーションがありません');
     assert.equal(env.timers[0]?.ms, 3200);
     env.timers[0]?.fn();
     assert.equal(toast.removed, true);

@@ -74,12 +74,14 @@ export function createDesktopPets(deps: DesktopPetsInput) {
       const { pets, desktopPets } = readDecision(configPaths);
       const trayOn = readAllConfig(configPaths).main?.trayEnabled !== false;
       log.info(
-        `[dsh-pet] 桌面判定：pets=${pets.length}，桌面可见=${desktopPets.length}` +
-          `（${desktopPets.map((pet) => String(pet.id)).join(',') || '无'}）→` +
+        `[dsh-pet] デスクトップ判定：pets=${pets.length}、デスクトップ表示=${desktopPets.length}` +
+          `（${desktopPets.map((pet) => String(pet.id)).join(',') || 'なし'}）→` +
           ` hasDesktopPet=${desktopPets.length > 0} tray=${trayOn}`,
       );
     } catch (e) {
-      log.warn(`[dsh-pet] 宠物配置非法，桌面模式已跳过：${e instanceof Error ? e.message : String(e)}`);
+      log.warn(
+        `[dsh-pet] ペット設定が無効なため、デスクトップモードをスキップしました：${e instanceof Error ? e.message : String(e)}`,
+      );
     }
   };
 

@@ -1,24 +1,24 @@
 /**
- * UAPI 天气适配（host 半侧，免 key）：一次请求同时拿到城市与当前天气，映射成现有的 WeatherSnapshot。
+ * UAPI 天気アダプタ（host 側、API キー不要）：1 回のリクエストで都市と現在天気を両方取得し、既存の WeatherSnapshot へ写します。
  *
- * 上游是第三方聚合站，字段是它自己的口径：风力按「级」、图标是私有编号、更新时间是相对文案。
- * 这里只做换算与收窄，**不改变对外契约**——返回的仍是 WeatherSnapshot，前端与 /environment 的字段一个都不动。
- * 失败一律返回 null：调用方拿它当首选，失败要静默回落到自建链路（IP 定位 + Open-Meteo）。
+ * 上流は第三者の集約サイトで、項目は独自の基準です：風力は「級」、アイコンは独自番号、更新時刻は相対表現。
+ * ここでは換算と絞り込みだけを行い、**対外契約は変えません**——返すのは WeatherSnapshot、フロントと /environment の項目は一切変えません。
+ * 失敗は一律 null：呼び出し側はこれを第一候補にし、失敗時は自前経路（IP 判定＋Open-Meteo）へ静かにフォールバックします。
  * @module dsh-pet/src/host/uapi
  */
 import { fetchJson } from './fetch-json.ts';
 import type { WeatherSnapshot } from './weather.ts';
 
-/** 端点：不带 city 时上游按客户端 IP 自动定位（实测比 ip-api 准，教育网 IP 能落到南昌）。 */
+/** エンドポイント：city なしなら上流がクライアント IP から自動判定します（実測では ip-api より正確で、学術ネットワークの IP でも南昌に落ちます）。 */
 const UAPI_URL = 'https://uapis.cn/api/v1/misc/weather?extended=true';
 
-/** 结果缓存有效期（ms）：上游是站点数据、5~10 分钟一刷，且对话是高频路径，1 小时太旧。 */
+/** 結果キャッシュの有効期限（ms）：上流は観測所データで 5〜10 分ごとに更新、会話は高頻度に使うため 1 時間は古すぎます。 */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
-/** 蒲福风级 0–12 级的风速区间中值（km/h）；表外的级别按 12 级兜底。 */
+/** ビューフォート風力階級 0–12 の風速区間の中間値（km/h）。表外の階級は 12 級でフォールバック。 */
 const WIND_KPH_BY_LEVEL: readonly number[] = [0.5, 3, 8.5, 15.5, 24.5, 34.5, 44.5, 55.5, 68, 81, 94, 108, 118];
 
-/** 国标风名 → 蒲福级数；上游会返回「微风」这类纯中文写法。 */
+/** 中国の風名 → ビューフォート級数。上流は「微風」のような中国語の表記も返します。 */
 const WIND_LEVEL_BY_NAME: ReadonlyMap<string, number> = new Map([
   ['无风', 0],
   ['软风', 1],
@@ -36,10 +36,10 @@ const WIND_LEVEL_BY_NAME: ReadonlyMap<string, number> = new Map([
 ]);
 
 /**
- * UAPI 图标码 → 既有 WMO 码；前端那 27 个图标按 WMO 画，所以换算在宿主完成。
+ * UAPI アイコンコード → 既存の WMO コード。フロントの 27 アイコンは WMO で描くため、宿主側で換算します。
  *
- * 上游沿用和风那套 100–999 的编号；同义码合并到同一档（小雨与毛毛雨都按 WMO 61），
- * 表外的码回落到 3（阴），不让一个没见过的码把图标画空。
+ * 上流は和風・QWeather 系の 100–999 番号を使います。同義コードは同じ段にまとめ（小雨と霧雨はどちらも WMO 61）、
+ * 表外のコードは 3（どんよりしたくもり）に落とし、未知のコードでアイコンが空にならないようにします。
  */
 const WMO_BY_UAPI_ICON: ReadonlyMap<number, number> = new Map([
   [100, 0],
@@ -95,47 +95,47 @@ const WMO_BY_UAPI_ICON: ReadonlyMap<number, number> = new Map([
   [508, 45],
 ]);
 
-/** 一次 UAPI 查询的结果：城市与快照；城市来自上游（IP 定位或城市名回显）。 */
+/** UAPI 検索 1 回の結果：都市とスナップショット。都市は上流由来（IP 判定または都市名のエコー）。 */
 export interface UapiEnvironment {
-  /** 省 / 州，如“江西省”。 */
+  /** 省／都道府県（例：「江西省」）。 */
   readonly region: string;
-  /** 市，如“南昌市”。 */
+  /** 市（例：「南昌市」）。 */
   readonly city: string;
-  /** 已换算成现有快照形状的当前天气。 */
+  /** 既存のスナップショット形に換算済みの現在の天気。 */
   readonly weather: WeatherSnapshot;
 }
 
-/** 最近一次成功结果（只有「自动定位」这一种键，进程内单条）。 */
+/** 直近の成功結果（「自動判定」の 1 キーのみ、プロセス内で 1 件）。 */
 let cached: { readonly value: UapiEnvironment; readonly at: number } | null = null;
 
-/** 进行中的请求；并发调用共享它，避免同时打两次上游。 */
+/** 進行中のリクエスト。同時呼び出しで共有し、上流へ二重に投げないようにします。 */
 let inFlight: Promise<UapiEnvironment | null> | null = null;
 
-/** 清空缓存与进行中的请求。 @internal 仅测试使用。 */
+/** キャッシュと進行中のリクエストを空にします。 @internal テスト専用。 */
 export function resetUapiCache(): void {
   cached = null;
   inFlight = null;
 }
 
-/** 可注入的依赖（测试用）。 */
+/** 注入可能な依存関係（テスト用）。 */
 export interface UapiDeps {
-  /** 注入的 fetch；缺省用全局 fetch。 */
+  /** 注入する fetch。省略時はグローバル fetch。 */
   readonly fetchImpl?: typeof fetch;
-  /** 注入的等待（重试间隔）；缺省用 setTimeout。 */
+  /** 注入する待機処理（リトライ間隔）。省略時は setTimeout。 */
   readonly sleep?: (ms: number) => Promise<void>;
-  /** 注入的时钟（ms）；缺省 `Date.now`，用于缓存与相对时间换算。 */
+  /** 注入するクロック（ms）。省略時は `Date.now`。キャッシュと相対時刻の換算に使います。 */
   readonly now?: () => number;
-  /** 跳过缓存强制重查（右键「查询天气」走这条）。 */
+  /** キャッシュを読まずに強制再取得（右クリックの「天気を取得」が通ります）。 */
   readonly force?: boolean;
-  /** 用户配置的城市；非空则按它查，不再由上游按 IP 定位。 */
+  /** ユーザー設定の都市。非空ならそれで検索し、上流の IP 判定は使いません。 */
   readonly city?: string;
 }
 
 /**
- * 查一次自动定位的城市与天气。
+ * 自動判定された都市と天気を 1 回取得します。
  *
- * @param deps - 注入的 fetch、等待、时钟与 force。
- * @returns 城市与快照；上游不可用或字段不全时为 null（调用方回落）。
+ * @param deps - 注入する fetch、待機、クロック、force。
+ * @returns 都市とスナップショット。上流が利用不可か項目不足なら null（呼び出し側はフォールバック）。
  */
 export async function fetchUapiWeather(deps: UapiDeps = {}): Promise<UapiEnvironment | null> {
   const now = deps.now ?? Date.now;
@@ -153,9 +153,9 @@ export async function fetchUapiWeather(deps: UapiDeps = {}): Promise<UapiEnviron
   return pending;
 }
 
-/** 真正打一次上游；任何异常都折成 null。 */
+/** 実際に上流へ 1 回アクセスします。例外はすべて null にします。 */
 async function requestUapi(deps: UapiDeps): Promise<UapiEnvironment | null> {
-  // 带 city 就按城市查，不带则由上游按客户端 IP 自动定位；上游认得「扬州」这种不带「市」的写法
+  // city があれば都市名で検索し、なければ上流がクライアント IP から自動判定します。上流は「揚州」のように「市」なしの表記も受け付けます
   const city = (deps.city ?? '').trim();
   const url = city === '' ? UAPI_URL : UAPI_URL + '&city=' + encodeURIComponent(city);
   let body: Record<string, unknown> | undefined;
@@ -168,14 +168,14 @@ async function requestUapi(deps: UapiDeps): Promise<UapiEnvironment | null> {
 }
 
 /**
- * 上游报文 → 城市与快照。
+ * 上流のレスポンス → 都市とスナップショット。
  *
- * 必填字段（城市、天气文本、温度、湿度）缺一个就整份判失败——宁可回落，也不给前端半个天气。
- * 体感缺失时按气温兜底（上游不传 extended 时才可能缺，这里始终带 expanded）。
+ * 必須項目（都市、天気テキスト、気温、湿度）が 1 つでも欠ければ全体を失敗扱いにします。中途半端な天気はフロントへ渡しません。
+ * 体感温度がなければ気温で補います（上流が extended を返さないときだけ欠ける可能性がありますが、ここでは常に expanded を付けます）。
  *
- * @param body - 上游 JSON 对象。
- * @param nowMs - 换算相对更新时间用的当前时刻。
- * @returns 归一后的结果；字段不全时 null。
+ * @param body - 上流の JSON オブジェクト。
+ * @param nowMs - 相対更新時刻の換算に使う現在時刻。
+ * @returns 正規化した結果。項目不足なら null。
  */
 function toEnvironment(body: Record<string, unknown>, nowMs: number): UapiEnvironment | null {
   const city = textOf(body.city);
@@ -203,11 +203,11 @@ function toEnvironment(body: Record<string, unknown>, nowMs: number): UapiEnviro
 }
 
 /**
- * 风级文本 → 风速（km/h）。
+ * 風力テキスト → 風速（km/h）。
  *
- * 上游三种写法：国标风名（「微风」）、数字级（「2级」「Level 1」）、区间（「4-5」）。
- * @param text - 上游 wind_power；缺失或空白按认不出处理。
- * @returns 0–118；认不出时为 0（「无风」走 0.5，两者不混）。
+ * 上流は 3 通りの書き方があります：中国の風名（「微風」）、数字級（「2級」「Level 1」）、区間（「4-5」）。
+ * @param text - 上流の wind_power。欠落や空白は判別不能として扱います。
+ * @returns 0–118。判別不能なら 0（「無風」は 0.5 で、両者を混同しません）。
  */
 function windKphOf(text: string | undefined): number {
   const raw = text?.trim() ?? '';
@@ -222,22 +222,22 @@ function windKphOf(text: string | undefined): number {
   return single === null ? 0 : kphOfLevel(Number(single[1]));
 }
 
-/** 级数 → 风速；越界按 0–12 夹取。 */
+/** 風力級数 → 風速。範囲外は 0–12 に丸めます。 */
 function kphOfLevel(level: number): number {
   return WIND_KPH_BY_LEVEL[Math.min(Math.max(level, 0), WIND_KPH_BY_LEVEL.length - 1)] ?? 0;
 }
 
-/** 图标码 → WMO 码；表外一律按「阴」。 */
+/** アイコンコード → WMO コード。表外は一律を「どんよりしたくもり」にします。 */
 function wmoOf(icon: number | undefined): number {
   if (icon === undefined) return 3;
   return WMO_BY_UAPI_ICON.get(icon) ?? 3;
 }
 
 /**
- * 更新时间 → `HH:mm`。
+ * 更新時刻 → `HH:mm`。
  *
- * 上游两种写法：国内是「7 分钟前发布」，国外是「2026-11-13 15:00」；前者按当前时刻倒推，
- * 认不出时用当前时刻——气泡脚注只用来表示「这是什么时候的数据」，不让它空着。
+ * 上流は 2 通りの書き方があります：中国国内は「7 分钟前发布」、海外は「2026-11-13 15:00」。前者は現在時刻から逆算し、
+ * 判別できないときは現在時刻を使います。吹き出しの脚注は「いつのデータか」を示すためだけのもので、空にはしません。
  */
 function observedAtOf(raw: unknown, nowMs: number): string {
   const text = typeof raw === 'string' ? raw : '';
@@ -249,24 +249,24 @@ function observedAtOf(raw: unknown, nowMs: number): string {
   return pad2(date.getHours()) + ':' + pad2(date.getMinutes());
 }
 
-/** 两位补零。 */
+/** 2 桁ゼロ埋め。 */
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/** 取普通对象；数组、null 与其它类型返回 undefined。 */
+/** 通常のオブジェクトを取得。配列、null、その他の型は undefined。 */
 function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
-/** 取非空字符串。 */
+/** 非空文字列を取得。 */
 function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
-/** 取有限数值；字符串数字也接受（上游偶尔把温度写成字符串）。 */
+/** 有限の数値を取得。数値文字列も受け付けます（上流が気温を文字列で返すことがあります）。 */
 function numOf(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined;
   if (typeof value === 'string' && value.trim() === '') return undefined;

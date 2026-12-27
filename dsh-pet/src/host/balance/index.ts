@@ -58,10 +58,10 @@ export async function queryBalance(
   let key = '';
   if (credential?.mode === 'ref') {
     const resolved = await resolveKey(credential.ref);
-    if (!resolved) return failed(provider, 'credential-missing', '缺少凭证 ' + credential.ref);
+    if (!resolved) return failed(provider, 'credential-missing', '認証情報がありません: ' + credential.ref);
     key = resolved;
   } else if (credential?.mode === 'none' && !resolveAccount) {
-    return failed(provider, 'credential-missing', '缺少账号服务（' + provider + '）');
+    return failed(provider, 'credential-missing', 'アカウントサービスがありません（' + provider + '）');
   }
   // 只有账号路由能拿到账号查询：其余路由即使调用方传了也不转发，避免顺手读到用户账号余额。
   const account = credential?.mode === 'none' ? resolveAccount : undefined;
@@ -71,7 +71,14 @@ export async function queryBalance(
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error('余额查询超时（' + Math.round(budgetMs / 1000) + ' 秒），请稍后重试')),
+        () =>
+          reject(
+            new Error(
+              '残高の取得がタイムアウトしました（' +
+                Math.round(budgetMs / 1000) +
+                ' 秒）。しばらくしてからお試しください',
+            ),
+          ),
         budgetMs,
       );
       timer.unref();

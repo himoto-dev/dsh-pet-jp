@@ -47,10 +47,10 @@ describe('frameToToast：标题只留会话名', () => {
   test('没有会话名（缺省 / 空串 / 纯空白）时回落事件名，五类各不相同', () => {
     for (const title of [undefined, '', '   ']) {
       assert.equal(frameToToast(done('改完了'), title)?.title, 'DeepSeek Harness');
-      assert.equal(frameToToast(errorFrame, title)?.title, '生成失败');
-      assert.equal(frameToToast(maxTokensFrame, title)?.title, '输出被截断');
-      assert.equal(frameToToast(approvalFrame, title)?.title, '正在申请权限');
-      assert.equal(frameToToast(questionFrame, title)?.title, '模型在等你回答');
+      assert.equal(frameToToast(errorFrame, title)?.title, '生成に失敗しました');
+      assert.equal(frameToToast(maxTokensFrame, title)?.title, '出力が途中で切れました');
+      assert.equal(frameToToast(approvalFrame, title)?.title, '許可をリクエスト中');
+      assert.equal(frameToToast(questionFrame, title)?.title, 'モデルが回答を待っています');
     }
   });
 
@@ -63,7 +63,7 @@ describe('frameToToast：标题只留会话名', () => {
 
   test('host/agent-error 没有会话维度，标题仍是生成失败', () => {
     const t = frameToToast({ type: 'host/agent-error', message: '进程崩了' }, '任何名字');
-    assert.equal(t?.title, '生成失败');
+    assert.equal(t?.title, '生成に失敗しました');
   });
 });
 
@@ -121,9 +121,9 @@ describe('frameToToast：完成通知正文', () => {
     assert.equal(frameToToast(done('先说明一下。\n```js\nconst a = 1'), '会话')?.body, '先说明一下。');
   });
 
-  test('正文为空时回落「回合已完成」', () => {
+  test('正文为空时回落「ターンが完了しました」', () => {
     for (const text of [undefined, '', '   \n ']) {
-      assert.equal(frameToToast(done(text), '会话')?.body, '回合已完成');
+      assert.equal(frameToToast(done(text), '会话')?.body, 'ターンが完了しました');
     }
   });
 
@@ -135,49 +135,49 @@ describe('frameToToast：完成通知正文', () => {
 });
 
 describe('frameToToast：提问与审批正文', () => {
-  test('提问以「待回答：」开头，保留多句，只去 Markdown', () => {
+  test('提问以「回答待ち：」开头，保留多句，只去 Markdown', () => {
     const frame = { type: 'question/requested', questions: [{ question: '**要改哪里**？顺便说下。' }] };
-    assert.equal(frameToToast(frame, '会话')?.body, '待回答：要改哪里？顺便说下。');
+    assert.equal(frameToToast(frame, '会话')?.body, '回答待ち：要改哪里？顺便说下。');
   });
 
-  test('问题正文为空时回落「需要你回答」', () => {
+  test('问题正文为空时回落「回答が必要です」', () => {
     assert.equal(
       frameToToast({ type: 'question/requested', questions: [{ question: '  ' }] }, '会话')?.body,
-      '需要你回答',
+      '回答が必要です',
     );
   });
 
-  test('审批以「需要批准：」开头，写工具名加理由', () => {
-    assert.equal(frameToToast(approvalFrame, '会话')?.body, '需要批准：工具「bash」：要写 /tmp');
+  test('审批以「承認が必要です：」开头，写工具名加理由', () => {
+    assert.equal(frameToToast(approvalFrame, '会话')?.body, '承認が必要です：ツール「bash」：要写 /tmp');
     assert.equal(
       frameToToast({ type: 'approval/requested', toolName: 'bash' }, '会话')?.body,
-      '需要批准：工具「bash」',
+      '承認が必要です：ツール「bash」',
     );
     assert.equal(
       frameToToast({ type: 'approval/requested', reason: '要写 /tmp' }, '会话')?.body,
-      '需要批准：要写 /tmp',
+      '承認が必要です：要写 /tmp',
     );
-    assert.equal(frameToToast({ type: 'approval/requested' }, '会话')?.body, '需要你批准');
-    assert.equal(frameToToast({ type: 'approval/requested', toolName: '  ' }, '会话')?.body, '需要你批准');
+    assert.equal(frameToToast({ type: 'approval/requested' }, '会话')?.body, '承認が必要です');
+    assert.equal(frameToToast({ type: 'approval/requested', toolName: '  ' }, '会话')?.body, '承認が必要です');
   });
 
   test('加动作前缀后仍截到 80 字，前缀不丢', () => {
     const frame = { type: 'question/requested', questions: [{ question: '问'.repeat(MAX_BODY * 3) }] };
     const body = frameToToast(frame, '会话')?.body ?? '';
     assert.equal(Array.from(body).length, MAX_BODY);
-    assert.equal(body.startsWith('待回答：'), true);
+    assert.equal(body.startsWith('回答待ち：'), true);
     assert.equal(body.endsWith('…'), true);
   });
 });
 
 describe('frameToToast：失败类正文', () => {
   test('生成失败与输出截断', () => {
-    assert.equal(frameToToast(errorFrame, '会话')?.body, '生成失败：连接超时');
+    assert.equal(frameToToast(errorFrame, '会话')?.body, '生成に失敗しました：连接超时');
     assert.equal(
       frameToToast({ ...errorFrame, event: { type: 'turn/end', data: { reason: { kind: 'error' } } } })?.body,
-      '生成失败',
+      '生成に失敗しました',
     );
-    assert.equal(frameToToast(maxTokensFrame, '会话')?.body, '已达到输出 token 上限');
+    assert.equal(frameToToast(maxTokensFrame, '会话')?.body, '出力トークンの上限に達しました');
   });
 
   test('host/agent-error 正文是错误信息', () => {

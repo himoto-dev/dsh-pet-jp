@@ -53,22 +53,30 @@ async function send(url: string, method: string, body?: unknown): Promise<SendRe
       ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     });
     const payload = (await response.json().catch(() => null)) as OkBody | null;
-    if (!response.ok) return { failed: true, message: `请求失败（HTTP ${response.status}）` };
-    if (payload === null) return { failed: true, message: '响应不是 JSON' };
+    if (!response.ok) return { failed: true, message: `リクエストに失敗しました（HTTP ${response.status}）` };
+    if (payload === null) return { failed: true, message: 'レスポンスが JSON ではありません' };
     if (payload.ok === false) {
       const reason = typeof payload.message === 'string' ? payload.message : payload.reason;
-      return { failed: true, message: typeof reason === 'string' && reason !== '' ? reason : '请求被拒绝' };
+      return {
+        failed: true,
+        message: typeof reason === 'string' && reason !== '' ? reason : 'リクエストが拒否されました',
+      };
     }
     return { failed: false, body: payload };
   } catch (error) {
-    return { failed: true, message: '连不上桌宠服务：' + (error instanceof Error ? error.message : String(error)) };
+    return {
+      failed: true,
+      message: 'ペットサービスに接続できません：' + (error instanceof Error ? error.message : String(error)),
+    };
   }
 }
 
 /** 单条响应 → 笔记；形状不对时给出可展示的失败。 */
 function readNote(body: OkBody): NoteResult<NoteItem> {
   const note = parseNoteItem(body.note);
-  return note === null ? { ok: false, message: '响应里没有有效的笔记' } : { ok: true, value: note };
+  return note === null
+    ? { ok: false, message: 'レスポンスに有効なノートが含まれていません' }
+    : { ok: true, value: note };
 }
 
 /** 读整张清单。 */

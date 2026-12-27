@@ -169,7 +169,7 @@ export const NOTE_CSS = [
   'width:min(calc(var(--t)*var(--note-wm,32)),calc(100vw - 16px));',
   // 高度固定：见模块头，桌面窗口容不下更高的面板。内容区高度按档位取（--note-ch）。
   'height:calc(var(--t)*(1.23 + 1.615 + var(--note-ch,18) + 0.462 + 1.269));',
-  'font-size:var(--t);line-height:1.5;color:#2b2b2b;font-family:inherit;user-select:none}',
+  'font-weight:500;font-size:var(--t);line-height:1.5;color:#2b2b2b;font-family:inherit;user-select:none}',
 
   // ── 头部（两屏共用）──
   '.dsh-pet-note-head{display:flex;align-items:center;gap:.462em;padding:.615em .692em;flex:0 0 auto;',

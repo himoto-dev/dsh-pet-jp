@@ -1,18 +1,18 @@
 /**
- * 对话动作联动的纯逻辑：可表演的动作名单、注入提示词的指令、回复里动作标记的解析。
+ * チャット連動アクションの純ロジック：演技できるアクション一覧、プロンプトに注入する指示、返信のアクションタグ解析。
  *
- * 不做生成与落盘（归 ./chat 与 ./plugin/chat-memory），也不写 S；名单与 animations.categories 同源。
- * 与 ./anim 分开：那边回答「/anim 该不该播、播哪个」，这边只服务对话这一条触发路径。
+ * 生成や保存（./chat と ./plugin/chat-memory）や S への書き込みはしません。一覧は animations.categories と同じ出どころです。
+ * ./anim とは分離：あちらは「/anim を再生すべきか、どれを再生するか」、こちらはチャット連動の経路だけを担当します。
  * @module dsh-pet/src/host/chat-action
  */
 
 /**
- * 对话联动可用的动作：`animations.categories` 下全部动作（去重，保持配置顺序）。
+ * チャット連動に使えるアクション：`animations.categories` 配下の全アクション（重複除去、設定順を保持）。
  *
- * 与 animationNames 分开：待机 / 转向 / 拖拽 / 点击 / 移动 / 事件动画不参与对话联动。
+ * animationNames とは別扱い：待機／方向転換／ドラッグ／クリック／移動／イベントアニメはチャット連動に含めません。
  *
- * @param animations - 成品配置的 animations 段（形状非法 → 空名单）。
- * @returns 按配置顺序排列的动作名；没配 categories 时是空数组。
+ * @param animations - 完成済み設定の animations セクション（形が不正なら空一覧）。
+ * @returns 設定順のアクション名。categories が未設定なら空配列。
  */
 export function chatActionNames(animations: unknown): string[] {
   const a = (animations && typeof animations === 'object' ? animations : {}) as Record<string, unknown>;
@@ -23,7 +23,7 @@ export function chatActionNames(animations: unknown): string[] {
     const actions = (category as { actions?: unknown }).actions;
     if (!Array.isArray(actions)) continue;
     for (const name of actions) {
-      // 与 animationNames 同一口径：非字符串与空串一律丢弃
+      // animationNames と同じ方針：文字列以外と空文字列は一律で捨てます
       if (typeof name !== 'string' || name === '') continue;
       if (!out.includes(name)) out.push(name);
     }
@@ -32,32 +32,34 @@ export function chatActionNames(animations: unknown): string[] {
 }
 
 /**
- * 动作指令：与配图指令并列附在 user 正文之后。
+ * アクション指示：画像指示と並んで user 本文の後ろに付けます。
  *
- * 句式照配图那句写（省略主语、说「做」而不是「让宠物表演」）：模型自己就是宠物，旁白口吻它不会照做。
+ * 画像指示と同じ文体（主語を省き、「ペットに演じさせる」ではなく「する」）：モデル自身がペットなので、
+ * ナレーション口調では従いません。
  *
- * @param names - 可表演的动作名（{@link chatActionNames} 的结果）；空名单由调用方直接跳过。
+ * @param names - 演技できるアクション名（{@link chatActionNames} の結果）。空一覧なら呼び出し側でそのまま飛ばします。
  */
 export function actionInstruction(names: readonly string[]): string {
   return (
-    '\n\n[动作] 回复结尾可选做一个动作给用户看，从下列清单里挑最贴合当前语境的：\n' +
+    '\n\n[动作] 返信の最後に、ユーザーに見せるアクションを 1 つだけ選んで行ってもかまいません。次の一覧から今の文脈にいちばん合うものを選んでください：\n' +
     names.map((name) => '- ' + name).join('\n') +
-    '\n挑中就在回复最后另起一行写 [动作:名称]（名称原样照抄）；没有合适的就完全不要写这个标记。'
+    '\n選んだら返信の最後に改行して [动作:名称] と書きます（名称はそのままコピー）。合うものがなければ、このタグは一切書かないでください。'
   );
 }
 
 /**
- * 从模型回复里取动作（对话联动的解析半侧）。
+ * モデルの返信からアクションを取り出します（チャット連動の解析側）。
  *
- * 所有动作标记都会被剥掉（无效名称也剥——标记不属于用户可见文本），只在命中白名单时采纳第一个。
- * 剥完没有正文时返回空串，由调用方决定不弹气泡。
+ * アクションタグはすべて剥がします（無効な名称でも剥がします。タグはユーザーに見せる本文ではないため）。
+ * ホワイトリストに一致した最初のものだけを採用します。剥がした結果本文が空なら呼び出し側が吹き出しを出さない判断をします。
  *
- * @param text - 模型回复原文。
- * @param names - 白名单（{@link chatActionNames}）；空名单 = 开关关闭，标记照剥但不采纳。
- * @returns 剥掉标记后的正文，以及命中白名单的第一个动作名。
+ * @param text - モデルの返信原文。
+ * @param names - ホワイトリスト（{@link chatActionNames}）。空一覧 = 機能オフ。タグは剥がしても採用しません。
+ * @returns タグを剥がした本文と、ホワイトリストに一致した最初のアクション名。
  */
 export function extractChatAction(text: string, names: readonly string[]): { text: string; action?: string } {
-  // 全局正则带 lastIndex，复用会漏匹配：每次新建一个。
+  // グローバル正規表現は lastIndex を持つため、再利用すると取りこぼします。毎回新しく作ります。
+  // タグ名は [动作:名前] / [动作：名前]（全角コロンも可）。プロトコルトークンは既存のまま維持します。
   const tag = /\[动作[:：]\s*([^\]\n]+?)\s*\]/g;
   let action: string | undefined;
   let tagged = false;
@@ -68,7 +70,7 @@ export function extractChatAction(text: string, names: readonly string[]): { tex
     return '';
   });
   if (!tagged) return { text };
-  // 标记通常独占一行：剥完会留下空行，压掉它，否则气泡顶部多一截空白。
+  // タグは通常 1 行に独立します。剥がすと空行が残るので詰めます（吹き出しの先頭に余白ができるため）。
   const body = cleaned
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{2,}/g, '\n')

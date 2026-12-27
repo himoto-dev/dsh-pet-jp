@@ -1,29 +1,31 @@
 /**
- * 人设拼装（宿主半侧，纯逻辑）：碎碎念与对话共用的 system 提示词只在这一处拼好。
+ * ペルソナの組み立て（host 側の純ロジック）：ひとりごととチャットが使う system プロンプトはここだけで作ります。
  *
- * 四段，顺序固定：人设正文（实例 whisperPrompt → 条目 whisperPrompt → 空串）、名字声明、
- * 时间背景（timeContextOf 现算，不缓存）、历史时间说明（仅在对话且有历史时追加）。
- * 不碰 IO、不读时钟，Date 由调用方传入；也不负责取字段与
- * 发起生成（index.ts 的 petSystemPrompt 只做「取字段 → 调这里」）。
- * 必须始终成立：拼装点唯一——不给名字与时间开占位符配置，否则等于出现第二个拼装点。
+ * 4 ブロックで順番は固定：ペルソナ本文（インスタンスの whisperPrompt → エントリの whisperPrompt → 空文字列）、名前宣言、
+ * 時間背景（timeContextOf を都度計算、キャッシュなし）、履歴時刻の説明（チャットで履歴があるときだけ追加）。
+ * IO は触らず時計も読みません。Date は呼び出し側から渡します。項目取得や生成の起動も担当しません
+ * （index.ts の petSystemPrompt は「項目を取る → ここを呼ぶ」だけ）。
+ * 不変条件：組み立て場所は 1 か所だけ。名前や時刻のプレースホルダー設定を設けると 2 か所目になってしまいます。
  * @module dsh-pet/src/host/persona
  */
 import { timeContextOf, type TimeContextEnv } from './time-context.ts';
 
 /**
- * 历史时间说明：历史里 user 消息带 `[月日 时:分]` 前缀时追加，让模型知道那些时刻可以用来算跨度。
+ * 履歴時刻の説明：履歴の user メッセージに `[月日 時:分]` の接頭辞が付いているとき追加し、
+ * その時刻から時間の隔たりを計算できることをモデルに伝えます。
  *
- * 措辞把前缀限定为「对话记录里的时间标注」而不是「回复格式」；前缀只标在 user 消息上——
- * 标在 assistant 上时模型会照抄成自己的说话格式（出现过回复以 `[11:54]` 开头）。
+ * 接頭辞は「会話ログの時刻注記」であり「返信フォーマット」ではないと明言します。接頭辞は user メッセージだけに付けます。
+ * assistant に付けるとモデルが自分の話し方として真似するためです（返信が `[11:54]` で始まる事例がありました）。
  */
 const HISTORY_TIMES_LINE =
-  '【历史】对话记录里，主人的话前面标着 [月日 时:分]，那是那句话发生的时刻；它只是记录里的时间标注，不是你的说话格式。判断“多久以前”“隔了几天”时按它换算，别把隔了很久的话当成刚说过的。你的回复直接从正文开始，不要写时间、不要加方括号前缀。';
+  '【履歴】会話ログでは、ユーザーの発言の前に [月日 時:分] が付いています。これはその発言が起きた時刻です。ログ上の時刻注記にすぎず、あなたの話し方のフォーマットではありません。「どれくらい前か」「何日空いたか」を判断するときはこれを使って計算し、ずいぶん前の発言を今言ったことのように扱わないでください。返信は本文から直接始め、時刻を書いたり角括弧の接頭辞を付けたりしないでください。';
 
 /**
- * 某宠物最终生效的人设正文（不含名字与时间）：实例 whisperPrompt → 条目 whisperPrompt → 空串。
+ * あるペットに最終的に効くペルソナ本文（名前と時刻を除く）：インスタンスの whisperPrompt → エントリの whisperPrompt → 空文字列。
  *
- * 语义是替换而不是拼接：两段人设同时生效会让模型收到两个身份。
- * 实例级的值合并器已过滤过，这里仍 trim 判空——petPersona 也是导出函数，不能假设调用方走了合并器。
+ * 意味は結合ではなく置き換えです。両方同時に効くとモデルに 2 つの人格が渡ってしまいます。
+ * インスタンス側はマージャーで既に絞り込まれていますが、ここでも trim して空判定します（petPersona は公開関数であり、
+ * 呼び出し側がマージャーを通っているとは限らないため）。
  */
 export function petPersona(conf: Record<string, unknown>, pet: Record<string, unknown>): string {
   const own = pet.whisperPrompt;
@@ -32,37 +34,37 @@ export function petPersona(conf: Record<string, unknown>, pet: Record<string, un
   return typeof entry === 'string' ? entry : '';
 }
 
-/** composeSystemPrompt 的入参 */
+/** composeSystemPrompt の入力 */
 export interface SystemPromptParts {
-  /** 已回落到生效值的人设正文（petPersona 的结果；空串 = 没有人设，只有名字 + 时间） */
+  /** 有効な値に解決済みのペルソナ本文（petPersona の結果。空文字列なら名前＋時刻のみ） */
   prompt: string;
-  /** 显示名（pets[].name；缺失/空按 id 处理） */
+  /** 表示名（pets[].name。欠落・空なら id を扱います） */
   name: string;
-  /** 宠物 id（name 为空时的兜底；两者都空 = 整段名字声明省略） */
+  /** ペット id（name が空のときの代替。両方空なら名前宣言を省略） */
   id: string;
-  /** 生成这一刻（生产传 new Date()，测试传固定日期） */
+  /** 生成時点（本番は new Date()、テストは固定日時） */
   now: Date;
-  /** 历史消息是否带时间前缀；缺省 false（碎碎念没有历史，不该出现【历史】段） */
+  /** 履歴メッセージに時刻接頭辞が付くか。省略時 false（ひとりごとには履歴がなく、【履歴】の段落は不要） */
   historyTimes?: boolean;
-  /** 时间行附带的环境事实（城市与天气）；缺省 = 只写时间，与加入环境前一致 */
+  /** 時刻行に添える環境情報（都市と天気）。省略時は時刻のみで、環境情報追加前と同じ */
   env?: TimeContextEnv;
 }
 
 /**
- * 拼出最终 system 提示词：人设正文 + 名字声明 + 时间背景 +（对话时）历史时间说明。
+ * 最終的な system プロンプトを組み立てます：ペルソナ本文＋名前宣言＋時間背景＋（チャット時）履歴時刻の説明。
  *
- * 边界：prompt 为空时不留前导换行；name 与 id 都取不到时整段名字声明省略；
- * now 非法（NaN）时 timeContextOf 返回空串，时间背景与【历史】整行不加
- * （宁缺，也不把 NaN 拼进提示词；没有时间背景时【历史】的“现在”无从对照，留着只会自相矛盾）。
+ * 境界：prompt が空なら先頭に改行を残しません。name と id の両方が取れなければ名前宣言を省略。
+ * now が不正（NaN）なら timeContextOf は空文字列を返し、時間背景と【履歴】の行は足しません
+ * （NaN をプロンプトに混ぜるより省くほうが安全。時間背景がなければ【履歴】の「現在」は照合できず、矛盾するだけです）。
  */
 export function composeSystemPrompt(parts: SystemPromptParts): string {
   const name = String(parts.name || parts.id);
-  const nameLine = name ? '你的名字是“' + name + '”。' : '';
+  const nameLine = name ? 'あなたの名前は「' + name + '」です。' : '';
   const lines = [parts.prompt, nameLine].filter((line) => line !== '');
   const time = timeContextOf(parts.now, parts.env);
   if (time) {
     lines.push(time);
-    // 【历史】跟着时间背景走：它整句都在引用“现在”，没有时间背景时不成立
+    // 【履歴】は時間背景とセット：文全体が「現在」を参照するので、時間背景なしでは成立しません
     if (parts.historyTimes === true) lines.push(HISTORY_TIMES_LINE);
   }
   return lines.join('\n');

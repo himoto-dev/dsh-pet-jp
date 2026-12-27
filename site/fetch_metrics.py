@@ -1,39 +1,43 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-dsh-pet 指标抓取脚本
+dsh-pet 指標取得スクリプト
 ====================
 
-把仓库的公开指标抓下来，写成同目录的 data.js，供同目录的 index.html 直接读取。
+リポジトリの公開指標を取得し、同じディレクトリの data.js に書き出して、
+同じディレクトリの index.html から直接読み込めるようにします。
 
-数据来源
---------
-* GitHub 侧：全部走已登录的 gh CLI（gh api），脚本自己不碰 token。
-* npm 侧：registry.npmjs.org 与 api.npmjs.org 的公开接口，只用标准库 urllib。
+データソース
+------------
+* GitHub 側：すべてログイン済みの gh CLI（gh api）経由。スクリプト自身はトークンを扱いません。
+* npm 側：registry.npmjs.org と api.npmjs.org の公開 API。標準ライブラリの urllib のみ使用します。
 
-为什么用 gh 而不是自己发 HTTP
------------------------------
-gh 已经带着你的登录态，省掉 token 管理与二次授权；更重要的是，脚本真正执行的命令
-和页面底部"数据源与已知偏差"里展示的命令能保持一致，不会出现文档与实际两张皮。
+gh を使い、自前で HTTP を送らない理由
+------------------------------------
+gh はすでにログイン状態を持っているため、トークン管理や再認証が不要です。さらに重要なのは、
+スクリプトが実際に実行するコマンドと、ページ末尾の「データソースと既知のズレ」に表示される
+コマンドを一致させられることです。ドキュメントと実態が食い違うことを防ぎます。
 
-为什么输出 .js 而不是 .json
----------------------------
-浏览器禁止 file:// 下的页面用 fetch 读本地文件，而 <script src> 属于子资源加载，
-双击 index.html 也能正常读到。所以数据文件是一句 window.__DSH_PET_DATA__ = {...}。
+出力が .json ではなく .js である理由
+------------------------------------
+ブラウザは file:// のページから fetch でローカルファイルを読むことを禁止していますが、
+<script src> はサブリソースの読み込みなので、index.html をダブルクリックしても正常に読めます。
+そのためデータファイルは window.__DSH_PET_DATA__ = {...} という一文になります。
 
-口径约定
---------
-* 所有日期一律按 UTC 归组，不转本地时区。
-* 逐日序列按"完整日历区间"输出：区间内接口没返回的日期补 0，不插值、不估算。
-* 页面只消费 [日期, 数值] 二元组，累计曲线、今日/本周/本月、环比全部由页面自己算，
-  脚本和页面不各算一套。
+集計ルール
+----------
+* 日付はすべて UTC で集計し、ローカルタイムゾーンには変換しません。
+* 日別シリーズは「完全なカレンダー期間」で出力します。期間内に API が返さなかった日は 0 で埋め、
+  補間も推定も行いません。
+* ページが使うのは [日付, 値] の 2 要素タプルのみです。累計グラフ、今日/今週/今月、前期比は
+  すべてページ側で計算し、スクリプトとページで別々の計算を持ちません。
 
-用法
-----
-    python fetch_metrics.py                  # 抓取并写入同目录的 data.js
-    python fetch_metrics.py --dry-run        # 只抓取并打印体检结果，不写文件
-    python fetch_metrics.py --skip-traffic   # 跳过只有 push 权限才能读的 traffic 接口
-    python fetch_metrics.py --out D:/x/y.js  # 换输出路径
+使い方
+------
+    python fetch_metrics.py                  # 取得して同じディレクトリの data.js に書き込む
+    python fetch_metrics.py --dry-run        # 取得と自己点検の表示のみ（ファイルは書かない）
+    python fetch_metrics.py --skip-traffic   # push 権限が必要な traffic API をスキップ
+    python fetch_metrics.py --out D:/x/y.js  # 出力先を変更
 """
 
 from __future__ import annotations
@@ -63,31 +67,32 @@ HTTP_TIMEOUT = 45
 HTTP_UA = "dsh-pet-metrics/1.0 (+https://github.com/PC2005-cloud/dsh-pet)"
 
 DATA_HEADER = (
-    "// 本文件由 fetch_metrics.py 生成，请勿手改。\n"
-    "// 作用：把抓取结果挂到 window.__DSH_PET_DATA__，供 index.html 直接读取。\n"
-    "// 用 .js 而不是 .json 的原因：浏览器禁止 file:// 下的页面用 fetch 读本地文件，\n"
-    "// 而 <script src> 属于子资源加载，双击打开 index.html 也能正常加载本文件。\n\n"
+    "// このファイルは fetch_metrics.py が生成したものです。手を加えないでください。\n"
+    "// 役割：取得結果を window.__DSH_PET_DATA__ に載せ、index.html から直接読めるようにします。\n"
+    "// .json ではなく .js なのは、ブラウザが file:// のページから fetch でローカルファイルを読めないためです。\n"
+    "// <script src> はサブリソースの読み込みなので、index.html をダブルクリックしても正常に読み込めます。\n\n"
 )
 
 _COUNTER = itertools.count(1)
 
 
 class FetchError(RuntimeError):
-    """取数失败。带上到底哪一步失败，方便直接看日志定位。"""
+    """取得に失敗したことを表します。どの段階で失敗したかを載せ、ログから原因を特定しやすくします。"""
 
 
 # --------------------------------------------------------------------------
 # 临时目录：gh 的 stdout 一律重定向到文件，不用管道
 # --------------------------------------------------------------------------
 def _make_tmpdir() -> Path:
-    """gh 输出的中转目录：就放在脚本自己旁边。
+    """gh 出力の中継ディレクトリ：スクリプトのすぐ隣に置きます。
 
-    不用系统临时目录：这个项目本来就所有文件同处一个目录，中间产物没必要丢到别处，
-    而且受限环境下 TEMP 可能指向不可写的沙箱目录。
+    システムの一時ディレクトリは使いません。このプロジェクトはもともと全ファイルが同じ
+    ディレクトリにあり、中間成果物を別の場所へ置く必要がないうえ、制限された環境では
+    TEMP が書き込み不可のサンドボックスを指していることがあるためです。
 
-    也刻意不用管道捕获 gh 的输出：
-      1. stargazers 这类接口响应可能很大，管道缓冲区容易把进程卡住；
-      2. 受限环境下进程间管道可能被禁止，重定向到普通文件更稳。
+    gh の出力をパイプで受け取らないのも意図的です：
+      1. stargazers のような API のレスポンスは大きく、パイプのバッファがプロセスを詰まらせることがあります；
+      2. 制限された環境ではプロセス間のパイプが禁止されている場合があり、通常ファイルへのリダイレクトのほうが安定します。
     """
     d = Path(__file__).resolve().parent / ".tmp"
     d.mkdir(parents=True, exist_ok=True)
@@ -112,7 +117,7 @@ def warn(msg: str, quiet: bool = False) -> None:
 # gh 调用
 # --------------------------------------------------------------------------
 def run_gh(args, retries: int = 3, quiet: bool = False) -> str:
-    """跑一次 gh，返回 stdout 文本。失败按退避重试。"""
+    """gh を 1 回実行し、stdout のテキストを返します。失敗時はバックオフしながら再試行します。"""
     last = ""
     for attempt in range(1, retries + 1):
         out_path = _TMPDIR / ("gh-%d.out" % next(_COUNTER))
@@ -123,10 +128,10 @@ def run_gh(args, retries: int = 3, quiet: bool = False) -> str:
                 proc = subprocess.run(["gh"] + list(args), stdout=fo, stderr=fe, timeout=GH_TIMEOUT)
         except FileNotFoundError as exc:
             raise FetchError(
-                "找不到 gh 命令。请先安装 GitHub CLI，并执行 gh auth login 完成登录。"
+                "gh コマンドが見つかりません。GitHub CLI をインストールし、gh auth login でログインしてください。"
             ) from exc
         except subprocess.TimeoutExpired as exc:
-            raise FetchError("gh 调用超时（%d 秒）：gh %s" % (GH_TIMEOUT, " ".join(args))) from exc
+            raise FetchError("gh の呼び出しがタイムアウトしました（%d 秒）：gh %s" % (GH_TIMEOUT, " ".join(args))) from exc
 
         text = out_path.read_text(encoding="utf-8", errors="replace")
         err = err_path.read_text(encoding="utf-8", errors="replace").strip()
@@ -134,19 +139,19 @@ def run_gh(args, retries: int = 3, quiet: bool = False) -> str:
             return text
 
         last = err or (
-            "gh 退出码 %d 且没有输出（stats 接口在后台计算时会返回空响应）" % proc.returncode
+            "gh の終了コード %d、出力なし（stats API はバックグラウンド計算中に空のレスポンスを返すことがあります）" % proc.returncode
         )
         if attempt < retries:
             delay = 2 * attempt
-            warn("%s 第 %d/%d 次失败：%s；%d 秒后重试" % (args[-1], attempt, retries, last, delay), quiet)
+            warn("%s の %d/%d 回目の試行に失敗：%s；%d 秒後に再試行" % (args[-1], attempt, retries, last, delay), quiet)
             time.sleep(delay)
 
-    raise FetchError("gh 调用失败：gh %s\n%s" % (" ".join(args), last))
+    raise FetchError("gh の呼び出しに失敗しました：gh %s\n%s" % (" ".join(args), last))
 
 
 def gh_api(endpoint: str, paginate: bool = False, accept: str = None,
            retries: int = 3, quiet: bool = False):
-    """调 gh api 并解析 JSON。paginate=True 时用 --slurp 把分页结果拍平成一个数组。"""
+    """gh api を呼び出して JSON を解析します。paginate=True のときは --slurp でページ単位の結果を 1 つの配列に平坦化します。"""
     args = ["api"]
     if paginate:
         # --slurp 把每一页包成一个数组元素；不加它，多页输出会是 [...][...] 这种非法 JSON
@@ -159,7 +164,7 @@ def gh_api(endpoint: str, paginate: bool = False, accept: str = None,
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise FetchError("gh api %s 返回的不是合法 JSON：%s" % (endpoint, exc)) from exc
+        raise FetchError("gh api %s の返却値が正しい JSON ではありません：%s" % (endpoint, exc)) from exc
 
     if not paginate:
         return data
@@ -188,14 +193,14 @@ def http_json(url: str, retries: int = 3, quiet: bool = False):
         except urllib.error.HTTPError as exc:
             last = "HTTP %d %s" % (exc.code, exc.reason)
             if exc.code == 404:
-                raise FetchError("npm 接口 404：%s（包名或日期区间可能不对）" % url) from exc
+                raise FetchError("npm API が 404 を返しました：%s（パッケージ名または日付範囲が正しくない可能性があります）" % url) from exc
         except Exception as exc:  # noqa: BLE001 - 网络层什么都可能抛，统一重试
             last = "%s: %s" % (type(exc).__name__, exc)
         if attempt < retries:
             delay = 2 * attempt
-            warn("%s 第 %d/%d 次失败：%s；%d 秒后重试" % (url, attempt, retries, last, delay), quiet)
+            warn("%s の %d/%d 回目の試行に失敗：%s；%d 秒後に再試行" % (url, attempt, retries, last, delay), quiet)
             time.sleep(delay)
-    raise FetchError("npm 接口请求失败：%s\n%s" % (url, last))
+    raise FetchError("npm API へのリクエストに失敗しました：%s\n%s" % (url, last))
 
 
 # --------------------------------------------------------------------------
@@ -206,7 +211,7 @@ def today_utc() -> date:
 
 
 def iso_date(ts: str) -> str:
-    """从 ISO 时间戳取 UTC 日期部分，如 2026-08-14T00:38:45Z -> 2026-08-14。"""
+    """ISO タイムスタンプから UTC の日付部分を取り出します。例：2026-08-14T00:38:45Z -> 2026-08-14。"""
     return str(ts)[:10]
 
 
@@ -219,7 +224,7 @@ def parse_date(s: str) -> date:
 
 
 def fill_daily(counts: Counter, start: date, end: date) -> list:
-    """把计数摊成完整日历区间：区间内没有记录的日期补 0，不插值。"""
+    """カウントを完全なカレンダー期間に並べます。期間内に記録がない日は 0 で埋め、補間はしません。"""
     out = []
     if end < start:
         return out
@@ -235,12 +240,12 @@ def fill_daily(counts: Counter, start: date, end: date) -> list:
 # 各数据源的抓取
 # --------------------------------------------------------------------------
 def fetch_repo(repo: str, quiet: bool):
-    log("· 仓库基本盘", quiet)
+    log("· リポジトリ基本情報", quiet)
     return gh_api("repos/" + repo, quiet=quiet)
 
 
 def fetch_star_days(repo: str, quiet: bool):
-    log("· Star 时间线（分页，条数多时较慢）", quiet)
+    log("· Star タイムライン（ページ分割、件数が多いと遅め）", quiet)
     rows = gh_api(
         "repos/%s/stargazers" % repo,
         paginate=True,
@@ -256,7 +261,7 @@ def fetch_star_days(repo: str, quiet: bool):
 
 
 def fetch_fork_days(repo: str, quiet: bool):
-    log("· Fork 时间线", quiet)
+    log("· Fork タイムライン", quiet)
     rows = gh_api("repos/%s/forks" % repo, paginate=True, quiet=quiet)
     days = Counter()
     for r in rows:
@@ -267,7 +272,7 @@ def fetch_fork_days(repo: str, quiet: bool):
 
 
 def fetch_contributors(repo: str, quiet: bool):
-    log("· 贡献者", quiet)
+    log("· コントリビューター", quiet)
     rows = gh_api("repos/%s/contributors?per_page=100" % repo, paginate=True, quiet=quiet)
     out = []
     for r in rows:
@@ -285,26 +290,26 @@ def fetch_contributors(repo: str, quiet: bool):
 
 
 def fetch_contributor_stats(repo: str, quiet: bool, attempts: int = 5, delay: int = 5):
-    """每位贡献者的总提交数与新增/删除行数。
+    """コントリビューターごとの総コミット数と追加・削除行数。
 
-    与 stats/commit_activity 一样，这个接口是异步计算的：缓存没热时返回空数组或
-    空响应，不能把空结果当成"没有贡献"，要隔几秒再问一次。
+    stats/commit_activity と同様、この API は非同期に計算されます。キャッシュが温まっていない間は
+    空配列や空のレスポンスが返るので、空の結果を「貢献なし」と解釈せず、数秒おいて何度か問い合わせます。
     """
-    log("· 贡献者增删行数（stats/contributors）", quiet)
+    log("· コントリビューターの増減行数（stats/contributors）", quiet)
     for i in range(1, attempts + 1):
         data = gh_api("repos/%s/stats/contributors" % repo, quiet=quiet)
         if isinstance(data, list) and data:
             return data
         if i < attempts:
-            warn("stats/contributors 还没算好（第 %d/%d 次返回%s），%d 秒后重试" % (
-                i, attempts, "空数组" if data == [] else " " + type(data).__name__, delay), quiet)
+            warn("stats/contributors はまだ計算が終わっていません（%d/%d 回目の返却：%s）。%d 秒後に再試行します" % (
+                i, attempts, "空配列" if data == [] else " " + type(data).__name__, delay), quiet)
             time.sleep(delay)
-    warn("stats/contributors 重试 %d 次仍无数据，贡献者只显示提交数。" % attempts, quiet)
+    warn("stats/contributors は %d 回再試行してもデータがありません。コントリビューターはコミット数のみ表示します。" % attempts, quiet)
     return []
 
 
 def fetch_releases(repo: str, quiet: bool):
-    log("· Release 与资产下载量", quiet)
+    log("· リリースとアセットのダウンロード数", quiet)
     rows = gh_api("repos/%s/releases" % repo, paginate=True, quiet=quiet)
     out = []
     for r in rows:
@@ -324,7 +329,7 @@ def fetch_releases(repo: str, quiet: bool):
 
 
 def fetch_issues(repo: str, quiet: bool):
-    log("· Issue（接口会把 PR 混进来，稍后按 pull_request 字段剔除）", quiet)
+    log("· Issue（API は PR も混ぜて返すので、あとで pull_request フィールドで除外します）", quiet)
     return gh_api("repos/%s/issues?state=all&per_page=100" % repo, paginate=True, quiet=quiet)
 
 
@@ -334,44 +339,44 @@ def fetch_pulls(repo: str, quiet: bool):
 
 
 def fetch_commit_activity(repo: str, quiet: bool, attempts: int = 5, delay: int = 5):
-    """52 周的每周提交量。
+    """52 週分の週別コミット数。
 
-    GitHub 的 stats/* 接口是异步计算的：缓存没热时它不报错，而是返回 202 + 空响应，
-    或者干脆回一个空数组。所以这里不能把"拿到空数组"当成"这个仓库没有提交"，
-    必须隔几秒再问一次。
+    GitHub の stats/* API は非同期に計算されます。キャッシュが温まっていないと、エラーではなく
+    202 + 空のレスポンスを返すか、空配列を返します。そのため「空配列が返った」ことを
+    「このリポジトリにはコミットがない」と解釈せず、数秒おいて何度か問い合わせる必要があります。
     """
-    log("· 每周提交量（52 周）", quiet)
+    log("· 週別コミット数（52 週）", quiet)
     for i in range(1, attempts + 1):
         data = gh_api("repos/%s/stats/commit_activity" % repo, quiet=quiet)
         if isinstance(data, list) and data:
             return data
         if i < attempts:
-            warn("stats/commit_activity 还没算好（第 %d/%d 次返回%s），%d 秒后重试" % (
-                i, attempts, "空数组" if data == [] else " " + type(data).__name__, delay), quiet)
+            warn("stats/commit_activity はまだ計算が終わっていません（%d/%d 回目の返却：%s）。%d 秒後に再試行します" % (
+                i, attempts, "空配列" if data == [] else " " + type(data).__name__, delay), quiet)
             time.sleep(delay)
-    warn("stats/commit_activity 重试 %d 次仍无数据，每周提交量将为空。" % attempts, quiet)
+    warn("stats/commit_activity は %d 回再試行してもデータがありません。週別コミット数は空になります。" % attempts, quiet)
     return []
 
 
 def fetch_traffic(repo: str, quiet: bool):
-    """traffic 接口只有仓库 push 权限才读得到，且只保留最近 14 天。"""
-    log("· Clone / View 流量（仅近 14 天）", quiet)
+    """traffic API はリポジトリの push 権限がある場合のみ読め、直近 14 日分しか保持されません。"""
+    log("· Clone / View トラフィック（直近 14 日のみ）", quiet)
     clones = gh_api("repos/%s/traffic/clones" % repo, quiet=quiet)
     views = gh_api("repos/%s/traffic/views" % repo, quiet=quiet)
     return clones, views
 
 
 def fetch_npm(pkg: str, fallback_start: str, quiet: bool):
-    log("· npm registry（版本、首发时间）", quiet)
+    log("· npm registry（バージョン、初回公開日時）", quiet)
     reg = http_json("https://registry.npmjs.org/" + urllib.parse.quote(pkg), quiet=quiet)
 
     first_publish = (reg.get("time") or {}).get("created")
     start = iso_date(first_publish) if first_publish else fallback_start
     end = today_utc().isoformat()
     if not start:
-        raise FetchError("拿不到 npm 包 %s 的首发时间，无法确定逐日下载的起始日期。" % pkg)
+        raise FetchError("npm パッケージ %s の初回公開日時が取得できず、日別ダウンロードの開始日を決められません。" % pkg)
 
-    log("· npm 逐日下载 %s → %s" % (start, end), quiet)
+    log("· npm 日別ダウンロード %s → %s" % (start, end), quiet)
     rng = http_json(
         "https://api.npmjs.org/downloads/range/%s:%s/%s" % (start, end, urllib.parse.quote(pkg)),
         quiet=quiet,
@@ -382,7 +387,7 @@ def fetch_npm(pkg: str, fallback_start: str, quiet: bool):
         if day:
             daily[iso_date(day)] += int(row.get("downloads") or 0)
 
-    log("· npm 自报区间", quiet)
+    log("· npm 自己申告の期間別集計", quiet)
     point = {}
     for key, path in (("last_day", "last-day"), ("last_week", "last-week"),
                       ("last_month", "last-month"), ("last_year", "last-year")):
@@ -397,7 +402,7 @@ def fetch_npm(pkg: str, fallback_start: str, quiet: bool):
                 "value": int(p.get("downloads") or 0),
             }
         except FetchError as exc:
-            warn("npm %s 区间取不到：%s" % (path, exc), quiet)
+            warn("npm %s の期間を取得できません：%s" % (path, exc), quiet)
 
     return reg, start, end, daily, point
 
@@ -407,31 +412,31 @@ def fetch_npm(pkg: str, fallback_start: str, quiet: bool):
 # --------------------------------------------------------------------------
 def build_sources(repo: str, pkg: str) -> list:
     return [
-        {"metric": "仓库基本盘", "command": "gh api repos/%s" % repo,
-         "note": "取数时刻快照；forks_count 与 forks 接口条数可能不一致，open_issues_count 含 PR"},
-        {"metric": "Star 时间线",
+        {"metric": "リポジトリ基本情報", "command": "gh api repos/%s" % repo,
+         "note": "取得時点のスナップショット。forks_count と forks API の件数は一致しないことがあり、open_issues_count は PR を含みます"},
+        {"metric": "Star タイムライン",
          "command": "gh api -H \"Accept: application/vnd.github.star+json\" --paginate repos/%s/stargazers" % repo,
-         "note": "按 starred_at 归到 UTC 日；超过 4 万条时接口会截断"},
-        {"metric": "Fork 时间线", "command": "gh api --paginate repos/%s/forks" % repo,
-         "note": "按 created_at 归到 UTC 日，条数可能少于 forks_count"},
-        {"metric": "贡献者", "command": "gh api repos/%s/contributors?per_page=100" % repo,
-         "note": "按提交数排序，只取前 100 名"},
-        {"metric": "贡献者增删行数", "command": "gh api repos/%s/stats/contributors" % repo,
-         "note": "异步接口，缓存未热时返回空需重试；只统计默认分支，合计各周的新增与删除行"},
-        {"metric": "npm 逐日下载", "command": "api.npmjs.org/downloads/range/{first}:{today}/%s" % pkg,
-         "note": "含 CI、镜像源与爬虫，不等于真实用户数；未发布日接口返回 0"},
-        {"metric": "npm 区间合计",
+         "note": "starred_at を UTC の日付に集計。4 万件を超えると API 側で打ち切られます"},
+        {"metric": "Fork タイムライン", "command": "gh api --paginate repos/%s/forks" % repo,
+         "note": "created_at を UTC の日付に集計。件数は forks_count より少ないことがあります"},
+        {"metric": "コントリビューター", "command": "gh api repos/%s/contributors?per_page=100" % repo,
+         "note": "コミット数順。上位 100 名のみ"},
+        {"metric": "コントリビューターの増減行数", "command": "gh api repos/%s/stats/contributors" % repo,
+         "note": "非同期 API。キャッシュが温まっていない間は空で返るので再試行が必要。既定ブランチのみを集計し、各週の追加・削除行数を合計"},
+        {"metric": "npm 日別ダウンロード", "command": "api.npmjs.org/downloads/range/{first}:{today}/%s" % pkg,
+         "note": "CI・ミラー・クローラーを含み、実ユーザー数とは異なります。未公開日は API が 0 を返します"},
+        {"metric": "npm 期間合計",
          "command": "api.npmjs.org/downloads/point/{last-day,last-week,last-month,last-year}/%s" % pkg,
-         "note": "npm 自报窗口，与逐日序列逐项核对"},
-        {"metric": "Clone / View", "command": "gh api repos/%s/traffic/clones 与 /traffic/views" % repo,
-         "note": "只有最近 14 天，需要仓库 push 权限，14 天前数据不可追回"},
-        {"metric": "每周提交量", "command": "gh api repos/%s/stats/commit_activity" % repo,
-         "note": "周起点为周日 00:00 UTC，共 52 周，最后一周未走完"},
+         "note": "npm の自己申告期間。日別シリーズと項目ごとに突き合わせます"},
+        {"metric": "Clone / View", "command": "gh api repos/%s/traffic/clones と /traffic/views" % repo,
+         "note": "直近 14 日のみ。リポジトリの push 権限が必要で、14 日より前のデータは取得できません"},
+        {"metric": "週別コミット数", "command": "gh api repos/%s/stats/commit_activity" % repo,
+         "note": "週の起点は日曜 00:00 UTC、全 52 週。最後の週はまだ集計途中です"},
         {"metric": "Issue / PR",
-         "command": "gh api --paginate \"repos/%s/issues?state=all&per_page=100\" 与 /pulls" % repo,
-         "note": "issues 接口混入 PR，需按 pull_request 字段剔除"},
+         "command": "gh api --paginate \"repos/%s/issues?state=all&per_page=100\" と /pulls" % repo,
+         "note": "issues API には PR が混ざるため、pull_request フィールドで除外する必要があります"},
         {"metric": "Release", "command": "gh api --paginate repos/%s/releases" % repo,
-         "note": "按 published_at 排序，资产下载量为各资产 download_count 之和"},
+         "note": "published_at で並べ替え。アセットのダウンロード数は各アセットの download_count の合計"},
     ]
 
 
@@ -442,7 +447,7 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
 
     repo_raw = fetch_repo(repo, quiet)
     if not isinstance(repo_raw, dict) or not repo_raw.get("full_name"):
-        raise FetchError("读不到仓库 %s，请确认仓库名，以及 gh auth status 是否已登录。" % repo)
+        raise FetchError("リポジトリ %s を読み込めません。リポジトリ名と、gh auth status でログイン済みかを確認してください。" % repo)
 
     created = parse_date(repo_raw.get("created_at") or today.isoformat())
 
@@ -463,8 +468,8 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
 
     # ---- traffic ----
     if skip_traffic:
-        warn("按 --skip-traffic 跳过 traffic 接口", quiet)
-        traffic = {"available": False, "note": "本次运行跳过了 traffic 接口。",
+        warn("--skip-traffic により traffic API をスキップしました", quiet)
+        traffic = {"available": False, "note": "今回の実行では traffic API をスキップしました。",
                    "window": {"from": None, "to": None, "days": 0}, "clones": [], "views": []}
     else:
         try:
@@ -475,7 +480,7 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
             views = [[iso_date(r["timestamp"]), int(r.get("count") or 0)] for r in v_rows if r.get("timestamp")]
             traffic = {
                 "available": bool(clones),
-                "note": "GitHub 的 traffic 接口只保留最近 14 天，更早的数据无法取回；本页展示的就是这 14 天内的数据。",
+                "note": "GitHub の traffic API は直近 14 日分しか保持せず、それより前のデータは取得できません。このページに表示しているのは、この 14 日間のデータです。",
                 "window": {
                     "from": clones[0][0] if clones else None,
                     "to": clones[-1][0] if clones else None,
@@ -485,8 +490,8 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
                 "views": views,
             }
         except FetchError as exc:
-            warn("traffic 接口读不到（通常是没有 push 权限）：%s" % exc, quiet)
-            traffic = {"available": False, "note": "traffic 接口读取失败，通常是当前 gh 账号对该仓库没有 push 权限。",
+            warn("traffic API を読み込めません（通常は push 権限がないため）：%s" % exc, quiet)
+            traffic = {"available": False, "note": "traffic API の読み込みに失敗しました。多くの場合、現在の gh アカウントにこのリポジトリへの push 権限がありません。",
                        "window": {"from": None, "to": None, "days": 0}, "clones": [], "views": []}
 
     # ---- 每周提交 ----
@@ -548,16 +553,16 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
     topics = repo_raw.get("topics") or []
 
     payload = {
-        "_note": "本文件由 %s 抓取生成，请勿手改；数据源与口径见页面底部「数据源与已知偏差」。" % GENERATOR,
+        "_note": "このファイルは %s が取得して生成しました。手を加えないでください。データソースと集計ルールはページ末尾の「データソースと既知のズレ」を参照してください。" % GENERATOR,
         "_schema": {
-            "generated_at": "取数时刻，ISO 8601 UTC。页面用它显示数据截止时间，用于定位页面数据的新旧。",
-            "series.stars_daily": "[日期(UTC, YYYY-MM-DD), 当日新增 Star] 二元组数组，累计曲线由页面自行累加得出",
-            "series.forks_daily": "[日期, 当日新增 Fork] 二元组数组",
-            "series.npm_daily": "[日期, 当日下载量] 二元组数组，含 CI / 镜像 / 爬虫流量",
-            "repo": "gh api repos/%s 的快照字段" % repo,
+            "generated_at": "取得時刻（ISO 8601 UTC）。ページがデータの基準時刻を表示し、データの新しさを判断するために使います。",
+            "series.stars_daily": "[日付(UTC, YYYY-MM-DD), その日の Star 増加数] の 2 要素タプルの配列。累計グラフはページ側で加算して求めます",
+            "series.forks_daily": "[日付, その日の Fork 増加数] の 2 要素タプルの配列",
+            "series.npm_daily": "[日付, その日のダウンロード数] の 2 要素タプルの配列。CI・ミラー・クローラーのアクセスを含みます",
+            "repo": "gh api repos/%s のスナップショットフィールド" % repo,
             "contributors": "gh api repos/%s/contributors?per_page=100" % repo,
             "releases": "gh api repos/%s/releases --paginate" % repo,
-            "sources": "每条指标对应的取数命令与已知偏差，页面底部原样展示",
+            "sources": "各指標に対応する取得コマンドと既知のズレ。ページ末尾にそのまま表示されます",
         },
         "schema_version": SCHEMA_VERSION,
         "generated_at": generated_at,
@@ -599,7 +604,7 @@ def build_payload(repo: str, pkg: str, quiet: bool, skip_traffic: bool):
         },
         "traffic": traffic,
         "commits": {
-            "note": "取自 stats/commit_activity 的 52 周；周起点为周日 00:00 UTC，最后一周未走完。",
+            "note": "stats/commit_activity の 52 週分。週の起点は日曜 00:00 UTC、最後の週はまだ集計途中です。",
             "weekly": weekly,
         },
         "contributors": contributors,
@@ -639,27 +644,27 @@ def self_check(payload: dict, stats: dict, quiet: bool) -> None:
     npm_all = (payload["npm"]["self_reported"] or {}).get("last_year", {}).get("value")
 
     rows = [
-        ("Star 累计终值 vs stargazers_count", stars_sum, repo["stars"]),
-        ("Star 逐日合计 vs stargazers 接口条数", stars_sum, stats["star_records"]),
-        ("Fork 逐日合计 vs forks_count", forks_sum, repo["forks"]),
-        ("Fork 逐日合计 vs forks 接口条数", forks_sum, stats["fork_records"]),
+        ("Star 累計最終値 vs stargazers_count", stars_sum, repo["stars"]),
+        ("Star 日別合計 vs stargazers API 件数", stars_sum, stats["star_records"]),
+        ("Fork 日別合計 vs forks_count", forks_sum, repo["forks"]),
+        ("Fork 日別合計 vs forks API 件数", forks_sum, stats["fork_records"]),
     ]
     if npm_all:
-        rows.append(("npm 逐日合计 vs 自报 last-year（窗口不同，允许不等）", npm_sum, npm_all))
+        rows.append(("npm 日別合計 vs 自己申告の last-year（期間が異なるため不一致を許容）", npm_sum, npm_all))
 
     if quiet:
         return
     print("", file=sys.stderr)
-    print("体检（左右两列一致即为 OK）：", file=sys.stderr)
+    print("自己点検（左右の値が一致すれば OK）：", file=sys.stderr)
     for name, a, b in rows:
-        flag = "OK  " if a == b else "差异"
+        flag = "OK  " if a == b else "差分"
         print("  [%s] %-46s %9d  vs  %9d" % (flag, name, a, b), file=sys.stderr)
-    print("  逐日序列天数：star=%d  fork=%d  npm=%d  |  提交周数=%d  traffic=%s" % (
+    print("  日別シリーズの日数：star=%d  fork=%d  npm=%d  |  コミット週数=%d  traffic=%s" % (
         len(payload["series"]["stars_daily"]),
         len(payload["series"]["forks_daily"]),
         len(payload["series"]["npm_daily"]),
         stats["commit_weeks"],
-        "有" if stats["traffic_available"] else "无",
+        "あり" if stats["traffic_available"] else "なし",
     ), file=sys.stderr)
 
 
@@ -684,38 +689,38 @@ def write_data_js(payload: dict, out_path: Path) -> int:
 def main(argv=None) -> int:
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(
-        description="抓取 dsh-pet 的公开指标并写出 data.js（供同目录的 index.html 读取）",
+        description="dsh-pet の公開指標を取得し、data.js を書き出します（同じディレクトリの index.html が読み込みます）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--repo", default=DEFAULT_REPO, help="owner/name，默认 %s" % DEFAULT_REPO)
+    ap.add_argument("--repo", default=DEFAULT_REPO, help="owner/name。既定値は %s" % DEFAULT_REPO)
     ap.add_argument("--npm", dest="npm_pkg", default=DEFAULT_NPM_PACKAGE,
-                    help="npm 包名，默认 %s" % DEFAULT_NPM_PACKAGE)
+                    help="npm パッケージ名。既定値は %s" % DEFAULT_NPM_PACKAGE)
     ap.add_argument("--out", default=str(here / "data.js"),
-                    help="输出路径，默认脚本同目录的 data.js")
-    ap.add_argument("--dry-run", action="store_true", help="只抓取并打印体检结果，不写文件")
-    ap.add_argument("--skip-traffic", action="store_true", help="跳过只有 push 权限才能读的 traffic 接口")
-    ap.add_argument("--quiet", action="store_true", help="不打印进度")
+                    help="出力先パス。既定値はスクリプトと同じディレクトリの data.js")
+    ap.add_argument("--dry-run", action="store_true", help="取得と自己点検の表示のみを行い、ファイルは書きません")
+    ap.add_argument("--skip-traffic", action="store_true", help="push 権限が必要な traffic API をスキップします")
+    ap.add_argument("--quiet", action="store_true", help="進捗を表示しません")
     args = ap.parse_args(argv)
 
     started = time.time()
     try:
         payload, stats = build_payload(args.repo, args.npm_pkg, args.quiet, args.skip_traffic)
     except FetchError as exc:
-        print("抓取失败：%s" % exc, file=sys.stderr)
+        print("取得に失敗しました：%s" % exc, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("已中断，未写文件。", file=sys.stderr)
+        print("中断しました。ファイルは書き込んでいません。", file=sys.stderr)
         return 130
 
     self_check(payload, stats, args.quiet)
 
     if args.dry_run:
-        print("--dry-run：未写文件。", file=sys.stderr)
+        print("--dry-run：ファイルは書き込んでいません。", file=sys.stderr)
         return 0
 
     out_path = Path(args.out)
     size = write_data_js(payload, out_path)
-    print("已写入 %s（%s 字节，耗时 %.1f 秒）" % (out_path, format(size, ","), time.time() - started),
+    print("%s に書き込みました（%s バイト、所要 %.1f 秒）" % (out_path, format(size, ","), time.time() - started),
           file=sys.stderr)
     return 0
 

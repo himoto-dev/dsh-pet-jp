@@ -8,7 +8,7 @@ import { isBareKey } from './hotkey.ts';
 import type { HotkeyEvent } from './hotkey.ts';
 
 /** 快捷键的显示文案（菜单项右侧灰字）。与 {@link isPickPositionHotkey} 的按键保持同一份事实。 */
-export const PICK_POSITION_HOTKEY_HINT = 'G 键';
+export const PICK_POSITION_HOTKEY_HINT = 'Gキー';
 
 /**
  * 这次按键该不该进入「指定位置」选点。

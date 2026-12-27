@@ -46,7 +46,7 @@ export async function handleChatRoutes(deps: PetRouteDeps, input: RouteInput): P
       if (roundsRaw !== null && roundsRaw.trim() !== '') {
         const n = Number(roundsRaw);
         if (!Number.isInteger(n) || n < 0 || n > 200) {
-          return failResult('bad-request', 'rounds 必须是 0–200 的整数（不传则用配置）');
+          return failResult('bad-request', 'rounds は 0～200 の整数で指定してください（省略時は設定値を使用します）');
         }
         roundsOverride = n;
       }
@@ -54,7 +54,8 @@ export async function handleChatRoutes(deps: PetRouteDeps, input: RouteInput): P
       let tsList: number[] | undefined;
       if (method === 'DELETE') {
         const parsed = parseTsList(url.searchParams.getAll('ts'));
-        if (parsed === null) return failResult('bad-request', 'ts 必须是非负整数（毫秒时间戳）');
+        if (parsed === null)
+          return failResult('bad-request', 'ts は 0 以上の整数（ミリ秒のタイムスタンプ）で指定してください');
         tsList = parsed.length > 0 ? parsed : undefined;
       }
       // pet 必填且必须真实存在：空串会让人设/配图按 main 条目取，记忆以那个（不存在的）id
@@ -73,7 +74,9 @@ export async function handleChatRoutes(deps: PetRouteDeps, input: RouteInput): P
         // 按空历史处理并记一行日志，不因为一条坏数据让整个历史接口报错。
         const list = Array.isArray(rawMessages) ? rawMessages.filter((m) => m && typeof m.content === 'string') : [];
         if (rawMessages !== undefined && !Array.isArray(rawMessages)) {
-          log.error(`[dsh-pet] 记忆结构异常（messages 不是数组）pet=${petId}，按空历史处理：${memoryPath}`);
+          log.error(
+            `[dsh-pet] 記憶の構造が不正です（messages が配列ではありません）pet=${petId}。空の履歴として処理します：${memoryPath}`,
+          );
         }
         // 传了 ?rounds= 就用传的（含 0 = 空历史），没传才回落到配置
         const rounds = roundsOverride ?? memoryRounds(who.conf);
@@ -125,8 +128,9 @@ async function postChat(deps: PetRouteDeps, petId: string, body: string | undefi
     return invalidJson();
   }
   const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
-  if (!text) return failResult('bad-request', '消息为空');
-  if (text.length > CHAT_MESSAGE_LIMIT) return failResult('bad-request', `消息过长（限 ${CHAT_MESSAGE_LIMIT} 字）`);
+  if (!text) return failResult('bad-request', 'メッセージが空です');
+  if (text.length > CHAT_MESSAGE_LIMIT)
+    return failResult('bad-request', `メッセージが長すぎます（上限 ${CHAT_MESSAGE_LIMIT} 文字）`);
   // 图片缺省时直接返回空结论，下面的调用与加入图片前逐字一致（回归测试钉的就是这条）
   const admitted = await admitImage(deps, parsed.attachment);
   if (!admitted.ok) return admitted.res;
@@ -147,15 +151,25 @@ async function admitImage(deps: PetRouteDeps, raw: unknown): Promise<ImageAdmiss
   const sink = deps.optionalService('attachments') as PetImageSink | undefined;
   // 独立模式没有附件服务：图片能力直接不可用，不做假存储（契约见 API.md）
   if (typeof sink?.saveImages !== 'function') {
-    return { ok: false, res: failResult('bad-request', '当前模式不支持图片（缺少附件服务）') };
+    return {
+      ok: false,
+      res: failResult('bad-request', '現在のモードでは画像を利用できません（添付サービスがありません）'),
+    };
   }
   const maxBytes = sink.imageLimits?.maxImageBytes;
   if (maxBytes !== undefined && parsed.bytes.length > maxBytes) {
-    return { ok: false, res: failResult('bad-request', `图片过大（上限 ${maxBytes} 字节，请压缩或降低分辨率）`) };
+    return {
+      ok: false,
+      res: failResult(
+        'bad-request',
+        `画像が大きすぎます（上限 ${maxBytes} バイト。画像を圧縮するか解像度を下げてください）`,
+      ),
+    };
   }
   try {
     const [ref] = await sink.saveImages([{ data: parsed.bytes, mediaType: parsed.mediaType }]);
-    if (ref === undefined) return { ok: false, res: failResult('generate-error', '附件服务未返回图片引用') };
+    if (ref === undefined)
+      return { ok: false, res: failResult('generate-error', '添付サービスから画像の参照情報が返されませんでした') };
     return { ok: true, ref };
   } catch (e) {
     // 存储失败不是调用方的参数问题：回 generate-error，避免被当成 bad-request 而排错方向

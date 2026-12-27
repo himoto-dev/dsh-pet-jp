@@ -13,10 +13,10 @@ try {
   electronApi = require('electron');
 } catch (error) {
   process.stderr.write(
-    '[dsh-pet helper] 启动失败：本进程被以「纯 Node 模式」拉起（ELECTRON_RUN_AS_NODE=' +
+    '[dsh-pet helper] 起動に失敗しました：このプロセスは「Node 専用モード」で起動されています（ELECTRON_RUN_AS_NODE=' +
       JSON.stringify(process.env.ELECTRON_RUN_AS_NODE ?? null) +
-      '）。该变量必须在 spawn 前删除（见 src/host/helper-process.ts 的 helperSpawnEnv），' +
-      '运行期再删无效，设成空串会让 Electron 直接 abort。原始错误：' +
+      '）。この変数は spawn 前に削除する必要があります（src/host/helper-process.ts の helperSpawnEnv を参照）。' +
+      '起動後に削除しても効果はなく、空文字にすると Electron が即座に異常終了します。元のエラー：' +
       (error instanceof Error ? error.message.split('\n')[0] : String(error)) +
       '\n',
   );
@@ -136,10 +136,10 @@ const userDataDecision = resolveUserDataDir({
 });
 if (userDataDecision.fallback) {
   app.setPath('userData', userDataDecision.dir);
-  console.error('[dsh-pet-desktop-helper] userData 不可写，回退到', userDataDecision.dir);
+  console.error('[dsh-pet-desktop-helper] userData に書き込めないため、退避先を使用します:', userDataDecision.dir);
 } else if (userDataDecision.error) {
   console.error(
-    '[dsh-pet-desktop-helper] userData 回退失败:',
+    '[dsh-pet-desktop-helper] userData の退避に失敗しました:',
     String(userDataDecision.error.message || userDataDecision.error),
   );
 }

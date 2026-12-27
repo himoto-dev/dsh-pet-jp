@@ -150,7 +150,7 @@ const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 /** 内置实现：不读文件、不写文件；召回直接把核心拼好的那份交回去。 */
 const nativeProvider: ChatMemoryProvider = {
   id: NATIVE_MEMORY_ID,
-  name: '内置记忆',
+  name: '組み込みメモリ',
   recall: (req) => req.prepared,
 };
 
@@ -164,14 +164,18 @@ const providers = new Map<string, ChatMemoryProvider>([[NATIVE_MEMORY_ID, native
  * @throws {TypeError} 任一字段缺失、类型不符、id 形态非法或占用内置标识时。
  */
 function validateMemoryProvider(def: unknown): asserts def is ChatMemoryProvider {
-  if (!def || typeof def !== 'object') throw new TypeError('记忆 provider 定义必须是对象');
+  if (!def || typeof def !== 'object')
+    throw new TypeError('メモリプロバイダーの定義はオブジェクトである必要があります');
   const provider = def as Record<string, unknown>;
   if (typeof provider.id !== 'string' || !PROVIDER_ID_PATTERN.test(provider.id)) {
-    throw new TypeError(`provider id 必须是小写 kebab-case，收到 ${JSON.stringify(provider.id)}`);
+    throw new TypeError(
+      `プロバイダー ID は小文字のケバブケースで指定してください（受信値: ${JSON.stringify(provider.id)}）`,
+    );
   }
-  if (provider.id === NATIVE_MEMORY_ID) throw new TypeError(`不能占用内置实现标识: ${NATIVE_MEMORY_ID}`);
+  if (provider.id === NATIVE_MEMORY_ID)
+    throw new TypeError(`組み込み実装の識別子は使用できません: ${NATIVE_MEMORY_ID}`);
   if (typeof provider.name !== 'string' || provider.name.trim() === '') {
-    throw new TypeError(`provider ${provider.id} 的 name 必须是非空字符串`);
+    throw new TypeError(`プロバイダー ${provider.id} の name は空でない文字列である必要があります`);
   }
   if (
     typeof provider.recall !== 'function' &&
@@ -179,11 +183,15 @@ function validateMemoryProvider(def: unknown): asserts def is ChatMemoryProvider
     typeof provider.generate !== 'function' &&
     typeof provider.whisper !== 'function'
   ) {
-    throw new TypeError(`provider ${provider.id} 的 recall / capture / generate / whisper 至少要有一个是函数`);
+    throw new TypeError(
+      `プロバイダー ${provider.id} の recall / capture / generate / whisper のうち少なくとも 1 つは関数である必要があります`,
+    );
   }
   const timeoutMs = provider.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new TypeError(`provider ${provider.id} 的 timeoutMs 必须是正有限数，收到 ${JSON.stringify(timeoutMs)}`);
+    throw new TypeError(
+      `プロバイダー ${provider.id} の timeoutMs は正の有限数である必要があります（受信値: ${JSON.stringify(timeoutMs)}）`,
+    );
   }
 }
 
@@ -196,7 +204,7 @@ function validateMemoryProvider(def: unknown): asserts def is ChatMemoryProvider
  */
 export function registerChatMemoryProvider(def: ChatMemoryProvider): () => void {
   validateMemoryProvider(def);
-  if (providers.has(def.id)) throw new TypeError(`记忆 provider id 已被注册: ${def.id}`);
+  if (providers.has(def.id)) throw new TypeError(`メモリプロバイダー ID はすでに登録されています: ${def.id}`);
   providers.set(def.id, def);
   return () => {
     if (providers.get(def.id) === def) providers.delete(def.id);

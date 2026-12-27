@@ -26,7 +26,7 @@ import { testAiConnection } from './test-connection.ts';
  * 自定义排第一且没有地址——它的 profile 永远是用户自己填的那份。
  */
 const SERVICE_CATALOG = [
-  { id: CUSTOM_SERVICE, label: '自定义', keyName: 'CUSTOM_API_KEY' as const, protocol: 'openai-compatible' as const },
+  { id: CUSTOM_SERVICE, label: 'カスタム', keyName: 'CUSTOM_API_KEY' as const, protocol: 'openai-compatible' as const },
   ...BUILTIN_SERVICES,
 ];
 
@@ -44,8 +44,8 @@ function withCatalog<T extends StandaloneAiPublicSettings>(settings: T): T & { s
  * @throws 服务已释放、另一次保存正在进行，或存储层校验/落盘失败时。
  */
 async function saveSettings(runtime: AiRuntime, store: AiStore, input: unknown): Promise<StandaloneAiPublicSettings> {
-  if (runtime.disposed) throw new Error('Standalone AI is disposed.');
-  if (runtime.saving) throw new Error('Standalone AI settings are being saved.');
+  if (runtime.disposed) throw new Error('スタンドアロン AI は終了しています。');
+  if (runtime.saving) throw new Error('スタンドアロン AI 設定を保存中です。');
   runtime.saving = true;
   // 保存期间先中止在途请求，避免旧设置继续产生输出。
   runtime.active?.abort();
@@ -91,9 +91,9 @@ export function createStandaloneAi(
   try {
     store = createAiConfig(home);
   } catch {
-    logger.error('Cannot securely load standalone AI settings.');
+    logger.error('スタンドアロン AI 設定を安全に読み込めませんでした。');
     // 持久化损坏或权限不安全时不能顺势启用环境里的旧凭据，宁可整体失败。
-    throw new Error('Cannot securely load standalone AI settings.');
+    throw new Error('スタンドアロン AI 設定を安全に読み込めませんでした。');
   }
   const runtime: AiRuntime = {
     store,
@@ -118,7 +118,7 @@ export function createStandaloneAi(
 
   return {
     currentSelection: () => ({ provider: PROVIDER, model: runtime.ready() ? modelOf() : '' }),
-    listProviders: () => (runtime.ready() ? [{ id: PROVIDER, name: 'Standalone AI' }] : []),
+    listProviders: () => (runtime.ready() ? [{ id: PROVIDER, name: 'スタンドアロン AI' }] : []),
     listModels: async (provider) =>
       runtime.ready() && provider === PROVIDER ? [{ id: modelOf(), name: modelOf() }] : [],
     resolveModelInfo: async (provider = PROVIDER, model = modelOf(), signal) =>
@@ -137,11 +137,11 @@ export function createStandaloneAi(
     deepseekKey: () => store.current().deepseekApiKey,
     testConnection: (input) =>
       runtime.disposed
-        ? Promise.resolve({ ok: false, message: '服务已关闭' })
+        ? Promise.resolve({ ok: false, message: 'サービスは終了しています' })
         : testAiConnection(runtime.fetcher, store.current(), input),
     discoverModels: (input) =>
       runtime.disposed
-        ? Promise.resolve({ ok: false, code: 'input', message: '服务已关闭' })
+        ? Promise.resolve({ ok: false, code: 'input', message: 'サービスは終了しています' })
         : discoverModels(runtime.fetcher, store.current(), {
             ...input,
             modelsUrl: discoveryUrl(store.current(), input),

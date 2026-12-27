@@ -147,7 +147,7 @@ describe('handleNoteRoutes —— 读与建', () => {
     const { status, obj } = asJson(await call('POST', 'notes', JSON.stringify({ todoId: 'todo-missing' })));
     assert.equal(status, 200);
     assert.equal(obj.reason, 'bad-request');
-    assert.equal(obj.message, 'todoId 指向的待办不存在');
+    assert.equal(obj.message, 'todoId が指す ToDo が存在しません');
   });
 
   test('todoId 形状非法 → bad-request', async () => {
@@ -226,7 +226,7 @@ describe('handleNoteRoutes —— 改与删', () => {
     const id = (created.obj.note as Record<string, unknown>).id as string;
     const empty = asJson(await call('PATCH', 'notes/' + id, '{}'));
     assert.equal(empty.obj.reason, 'bad-request');
-    assert.equal(empty.obj.message, '没有可更新的字段');
+    assert.equal(empty.obj.message, '更新する項目がありません');
     const bad = asJson(await call('PATCH', 'notes/' + id, JSON.stringify({ isArchived: 'yes' })));
     assert.equal(bad.obj.reason, 'bad-request');
   });
@@ -236,13 +236,13 @@ describe('handleNoteRoutes —— 改与删', () => {
     const id = (created.obj.note as Record<string, unknown>).id as string;
     const { obj } = asJson(await call('PATCH', 'notes/' + id, JSON.stringify({ todoId: 'todo-missing' })));
     assert.equal(obj.reason, 'bad-request');
-    assert.equal(obj.message, 'todoId 指向的待办不存在');
+    assert.equal(obj.message, 'todoId が指す ToDo が存在しません');
   });
 
   test('不合法 id → bad-request', async () => {
     const { obj } = asJson(await call('PATCH', 'notes/带中文', JSON.stringify({ title: 'x' })));
     assert.equal(obj.reason, 'bad-request');
-    assert.equal(obj.message, 'note id 不合法');
+    assert.equal(obj.message, 'ノート ID が不正です');
   });
 
   test('DELETE 幂等：第一次 removed=1，第二次 removed=0', async () => {

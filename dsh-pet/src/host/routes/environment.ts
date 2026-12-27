@@ -58,6 +58,6 @@ export async function handleEnvironmentRoutes(deps: PetRouteDeps, input: RouteIn
     petId,
     ts: Date.now(),
   });
-  deps.log.info(`[dsh-pet] 环境查询 pet=${petId}${fresh ? '（强制刷新）' : ''}`);
+  deps.log.info(`[dsh-pet] 環境情報を取得 pet=${petId}${fresh ? '（強制更新）' : ''}`);
   return okResult({ ...body, petId });
 }

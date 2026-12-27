@@ -97,8 +97,8 @@ describe('handleVisibilityRoutes —— 日志分层', () => {
     const infos = logs.filter((line) => line.startsWith('info '));
     const debug = logs.filter((line) => line.startsWith('debug '));
     assert.equal(infos.length, 2, '两次翻转各一条，心跳不能再写 info');
-    assert.match(infos[0] ?? '', /→ 可见/);
-    assert.match(infos[1] ?? '', /→ 不可见/);
+    assert.match(infos[0] ?? '', /→ 表示中/);
+    assert.match(infos[1] ?? '', /→ 非表示/);
     assert.equal(debug.length, 1, '重复上报的心跳只进 debug');
   });
 });

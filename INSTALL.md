@@ -1,140 +1,140 @@
-# 安装（dsh-pet）
+# インストール（dsh-pet）
 
-> 返回 [README](README.md)
+> [README](README.md) に戻る
 
-装法取决于你在用哪个 DSH：**桌面应用**用应用内「插件管理」，**`dsh web`** 用命令行，改用源码安装则先 clone 再构建。几条路最终都是把插件装进 profile 的 `node_modules`，效果一样；区别只是入口。
+インストール方法はお使いの DSH によって異なります。**デスクトップアプリ**ならアプリ内の「プラグイン管理」、**`dsh web`** ならコマンドラインを使います。ソースからインストールする場合は、まず clone してビルドします。どの方法でも最終的にはプラグインを profile の `node_modules` に追加するので、結果は同じです。違うのは入口だけです。
 
-装完**重开 DSH**（`dsh web` 用户则重启 `dsh web`）才生效——运行中的进程持有内存里的旧插件。宠物出现在界面右上角（默认配置角落，可在设置页修改）。
+インストール後は **DSH を再起動**（`dsh web` の場合は `dsh web` を再起動）しないと反映されません。実行中のプロセスはメモリ内に古いプラグインを保持しています。ペットは画面右上（既定の角。設定ページで変更可能）に表示されます。
 
-## 前置要求
+## 動作要件
 
-命令行安装需要 Node.js 与 DSH 启动器；桌面应用自带 CLI 与运行时，可跳过本节。
+コマンドラインでのインストールには Node.js と DSH ランチャーが必要です。デスクトップアプリには CLI とランタイムが同梱されているため、この節は飛ばして構いません。
 
 ```sh
-# ① 前置要求：确认 Node.js 已安装
+# ① 前提：Node.js が入っていることを確認
 node -v
 
-# ② 安装 DSH 启动器与 pnpm（已装可跳过；装完请重新打开终端）
+# ② DSH ランチャーと pnpm をインストール（導入済みならスキップ。終わったらターミナルを開き直す）
 npm install -g @deepseek-ai/dsh pnpm
-dsh --version   # 验证 dsh 命令可用
+dsh --version   # dsh コマンドが使えることを確認
 ```
 
-## 方式一：应用内「插件管理」（桌面应用）
+## 方法 1：アプリ内の「プラグイン管理」（デスクトップアプリ）
 
-直接打开应用内「插件管理」页，在安装框里填 `dsh-pet`，不用开终端。需要在终端里操作插件时，用桌面应用自带的那份 CLI。
+アプリ内の「プラグイン管理」ページを開き、インストール欄に `dsh-pet` と入力するだけ。ターミナルは不要です。プラグインをターミナルから操作したい場合は、デスクトップアプリに同梱の CLI を使用してください。
 
-## 方式二：命令行（`dsh web` 与桌面应用）
+## 方法 2：コマンドライン（`dsh web` とデスクトップアプリ）
 
-`--profile <profile>` 指定装进哪个 profile，按你在用的界面填：
+`--profile <profile>` でインストール先の profile を指定します。使っている画面に合わせて選んでください：
 
-| 你在用的界面 | `--profile` 的值 |
+| 使用中の画面 | `--profile` の値 |
 | --- | --- |
-| `dsh web`（浏览器） | `web` |
-| 桌面应用（Electron 版） | `desktop` |
+| `dsh web`（ブラウザ） | `web` |
+| デスクトップアプリ（Electron 版） | `desktop` |
 
 ```sh
 # dsh web
 dsh plugin --profile web add dsh-pet
 
-# 桌面应用（Electron 版）
+# デスクトップアプリ（Electron 版）
 dsh plugin --profile desktop add dsh-pet
 ```
 
-> **兼容性**：本插件当前在 dsh **`0.2.2-rc.5`** 下开发并测试（`dsh --version` 可查看你的版本）。建议使用相同版本；其他版本如遇问题欢迎反馈。
+> **互換性**：このプラグインは現在 dsh **`0.2.2-rc.5`** で開発・テストしています（`dsh --version` でお使いのバージョンを確認できます）。同じバージョンの利用を推奨します。他のバージョンで問題が起きた場合は、お気軽にご報告ください。
 
-## 方式三：从源码安装（clone 本仓库后）
+## 方法 3：ソースからインストール（本リポジトリを clone 後）
 
-`lib/` 构建产物不入库，clone 后需要先构建再安装：
+`lib/` のビルド成果物はリポジトリに含まれていません。clone したら、ビルドしてからインストールします：
 
 ```sh
-# ① clone 本仓库，进入插件目录
+# ① リポジトリを clone し、プラグインディレクトリへ移動
 git clone https://github.com/PC2005-cloud/dsh-pet.git
 cd dsh-pet/dsh-pet
 
-# ② 安装依赖
+# ② 依存関係をインストール
 npm install
 
-# ③ 构建（完整 lib：tsdown → lib + 桌面共享核心 + 类型声明）
-npm run build       # 必须手动跑一次（克隆后 npm install 不再自动构建）
+# ③ ビルド（完全な lib：tsdown → lib ＋ デスクトップ共有コア ＋ 型定義）
+npm run build       # 手動で1回実行する（clone 後の npm install では自動ビルドされない）
 
-# ④ 安装到 DSH（file: 指向**插件目录**——上面 cd 进去的那一层，用构建好的 lib）
-#    --profile 填实际在用的那个：dsh web → web；桌面应用 → desktop
+# ④ DSH へインストール（file: は**プラグインディレクトリ**＝上で cd した階層を指定し、ビルド済み lib を使う）
+#    --profile は使用中の画面に合わせる：dsh web → web、デスクトップアプリ → desktop
 dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 ```
 
-> 注：`npm run build`（即 `scripts/prepare.js`）才产出**完整可安装**的 lib——除 tsdown 构建外还构建桌面共享核心（`shared-core.js`）、生成类型声明并收敛发布 `files` 清单；裸 `tsdown` 构建会缺桌面运行时与类型。发布与打包（`npm publish` / `npm pack`）时由 `prepack` 自动调用它，克隆仓库后需手动跑一次。
+> 注：**インストールに必要なものがすべてそろった** lib を生成するのは `npm run build`（実体は `scripts/prepare.js`）です。tsdown によるビルドに加えて、デスクトップ共有コア（`shared-core.js`）のビルド、型定義の生成、公開用 `files` リストの確定も行います。素の `tsdown` ビルドではデスクトップランタイムと型が不足します。`npm publish` / `npm pack` では `prepack` が自動で呼び出しますが、リポジトリを clone した後は手動で 1 回実行する必要があります。
 
-## 独立模式（无需 DSH）
+## スタンドアロンモード（DSH 不要）
 
-完全不装 DSH 也能用：宿主半边跑在伪 ctx 上，由一个本机服务接管路由（**路由表仍是插件那一份**），桌宠显示在独立窗口里。两种拿到它的方式——用 Release 里的绿色包，或从源码自己构建。
+DSH をまったくインストールしなくても使えます。ホスト側は擬似 ctx 上で動作し、ローカルサーバーがルーティングを担当します（**ルート定義はプラグイン本体のものをそのまま使用**）。デスクトップペットは独立したウィンドウに表示されます。入手方法は Release のポータブル版を使うか、ソースから自分でビルドするかの 2 通りです。
 
-### 直接运行（Release 绿色版）
+### すぐに使う（Release のポータブル版）
 
-到 [Releases](https://github.com/PC2005-cloud/dsh-pet/releases) 页面挑一个版本，按平台下载对应资产（固定名）。
+[Releases](https://github.com/PC2005-cloud/dsh-pet/releases) ページでバージョンを選び、お使いのプラットフォーム向けのアセット（ファイル名は固定）をダウンロードしてください。
 
-**Windows x64**：下载 `dsh-pet-win-x64.zip` → 解压到任意目录（例如 `D:\dsh-pet`）→ 双击目录里的 `dsh-pet.exe`。
+**Windows x64**：`dsh-pet-win-x64.zip` をダウンロード → 任意のフォルダー（例：`D:\dsh-pet`）に展開 → フォルダー内の `dsh-pet.exe` をダブルクリック。
 
-**Linux x64**：下载 `dsh-pet-linux-x64.tar.gz` → `tar -xzf dsh-pet-linux-x64.tar.gz` → 在文件管理器里双击解出目录里的 `dsh-pet.desktop`（首次会问是否信任该启动器，选信任/运行即可；也可以把它拖到桌面或任务栏）。没有图形界面时用终端跑 `./dsh-pet.sh`。
+**Linux x64**：`dsh-pet-linux-x64.tar.gz` をダウンロード → `tar -xzf dsh-pet-linux-x64.tar.gz` で展開 → ファイルマネージャーで、展開先フォルダーの `dsh-pet.desktop` をダブルクリック（初回はランチャーを信頼するか確認されるので「信頼して実行」を選びます。デスクトップやタスクバーにドラッグしても構いません）。GUI がない環境では、ターミナルで `./dsh-pet.sh` を実行してください。
 
-**macOS arm64**：下载 `dsh-pet-mac-arm64.zip` → 解压出 `dsh-pet-<版本>-mac-arm64/dsh-pet.app`（Finder 双击解压即可，出现的 `__MACOSX` 目录可忽略）→ 在解压目录里跑 `xattr -cr dsh-pet.app` 清掉下载隔离属性 → 双击 `dsh-pet.app`。只支持 Apple Silicon，且没有 Apple 公证：macOS 15 起右键「打开」不再放行，被拦时走「系统设置 → 隐私与安全性 → 仍要打开」。
+**macOS arm64**：`dsh-pet-mac-arm64.zip` をダウンロード → `dsh-pet-<バージョン>-mac-arm64/dsh-pet.app` を展開（Finder でダブルクリックして展開できます。現れる `__MACOSX` フォルダーは無視して構いません）→ 展開先フォルダーで `xattr -cr dsh-pet.app` を実行し、ダウンロード時の隔離属性を解除 → `dsh-pet.app` をダブルクリック。Apple Silicon のみ対応で、Apple の公証は受けていません。macOS 15 以降は右クリックの「開く」で起動できなくなったため、ブロックされた場合は「システム設定 → プライバシーとセキュリティ → このまま開く」から許可してください。
 
-不需要 Node.js，也不需要 DSH，Electron 运行时已经打进包里；关闭窗口即退出。
+Node.js も DSH も不要です。Electron ランタイムはパッケージに同梱済みで、ウィンドウを閉じると終了します。
 
-> Release 提供 **Windows x64**、**Linux x64** 与 **macOS arm64**（仅 Apple Silicon，未公证）；Intel Mac 用下面的 npm 形态。
-> Linux 包用 tar.gz 而不是 zip：zip 不保留 Unix 权限位，解压后主程序会丢掉可执行位。
-> `dsh-pet.sh` 先正常启动，沙箱初始化失败时自动改用 `--no-sandbox` 重试一次（Ubuntu 24.04+ 默认限制非特权 user namespace，直接跑解包版 Electron 常在这一步退出）。
-> Linux 托盘图标需要 StatusNotifier/AppIndicator，原生 GNOME 默认不显示——托盘没了不影响桌宠本体与右键菜单，只是少一个入口。
-> Wayland 会话下独立包会自动带 `--ozone-platform=x11` 重启一次再启动：置顶、点击穿透、隐藏任务栏在 Linux 全走 X11 EWMH，原生 Wayland 下不可用。纯 Wayland（没有 XWayland）时这三项能力会退化。
+> Release で配布しているのは **Windows x64**、**Linux x64**、**macOS arm64**（Apple Silicon のみ、未公証）です。Intel Mac では下記の npm 版を使ってください。
+> Linux 版が tar.gz なのは、zip が Unix のパーミッションを保持せず、展開後にメインプログラムの実行権限が失われるためです。
+> `dsh-pet.sh` は通常どおり起動し、サンドボックスの初期化に失敗した場合は `--no-sandbox` を付けて 1 回だけ再試行します（Ubuntu 24.04 以降は非特権ユーザー名前空間が既定で制限されるため、展開した Electron をそのまま実行するとこの段階で終了しがちです）。
+> Linux のトレイアイコンには StatusNotifier/AppIndicator が必要で、素の GNOME では既定で表示されません。トレイがなくてもペット本体と右クリックメニューは通常どおり使え、入口が 1 つ減るだけです。
+> Wayland セッションでは、スタンドアロン版は自動的に `--ozone-platform=x11` を付けて起動し直します。Linux の常時最前面、クリック透過、タスクバー非表示はすべて X11 EWMH に依存しており、ネイティブ Wayland では利用できません。純粋な Wayland 環境（XWayland なし）では、この 3 つの機能が制限されます。
 
-### 用 npm 全局安装（Node 形态）
+### npm でグローバルインストール（Node 版）
 
-需要 Node.js，跨平台通用：
+Node.js が必要です。クロスプラットフォームで使えます：
 
 ```sh
-npm install -g dsh-pet        # 必须 npm 装；dsh plugin add 会装进 profile，bin 不在 PATH 上
-dsh-pet-standalone            # http://127.0.0.1:3080/dsh-pet-7340/（端口占用则顺延）
-dsh-pet-standalone --check    # 只体检，不启动
+npm install -g dsh-pet        # 必ず npm でインストール。dsh plugin add は profile に入り、bin が PATH に載らない
+dsh-pet-standalone            # http://127.0.0.1:3080/dsh-pet-7340/（ポート使用中なら次の空きへ）
+dsh-pet-standalone --check    # チェックのみで起動しない
 dsh-pet-standalone --port 3100
 ```
 
-`Ctrl+C` 或 `POST /shutdown` 退出。
+`Ctrl+C` または `POST /shutdown` で終了します。
 
-### 从源码构建与启动
+### ソースからビルドして起動
 
 ```sh
 npm install
-npm run build          # 完整 lib：tsdown + 桌面共享核心 + 类型声明
+npm run build          # 完全な lib：tsdown ＋ デスクトップ共有コア ＋ 型定義
 npm run standalone     # Node 形态启动，等同 dsh-pet-standalone
 ```
 
-### 打包成绿色包（Windows / Linux）
+### ポータブル版としてパッケージング（Windows / Linux）
 
 ```sh
-npm run ensure:electron   # 首次：解析本机 Electron 解压目录（没有则下载到 ~/.dsh/electron）
-npm run dist              # electron-builder 打包当前平台
-npm run dist -- linux     # 显式指定平台（win32 / linux，缺省为当前平台）
+npm run ensure:electron   # 初回：ローカルの Electron 展開先を検出（なければ ~/.dsh/electron へダウンロード）
+npm run dist              # electron-builder で現在のプラットフォームをパッケージ
+npm run dist -- linux     # プラットフォームを明示（win32 / linux、省略時は現在の環境）
 ```
 
-产物在 `dist-app/win-unpacked/`（Windows，双击 `dsh-pet.exe`）或 `dist-app/linux-unpacked/`（Linux，运行 `./dsh-pet.sh`）。**只出「解包目录」一种形态**（绿色版），不出 nsis/deb 安装包——要分发就把整个目录压成 zip（Windows）或 tar.gz（Linux，必须用 tar 才能保留可执行位）。
+成果物は `dist-app/win-unpacked/`（Windows：`dsh-pet.exe` をダブルクリック）または `dist-app/linux-unpacked/`（Linux：`./dsh-pet.sh` を実行）に出力されます。**出力形式は「展開済みフォルダー」のみ**（ポータブル版）で、nsis/deb のインストーラーは作りません。配布する場合はフォルダーごと zip（Windows）または tar.gz（Linux。実行権限を保つには tar が必須）に圧縮してください。
 
-- 本机找不到 Electron 解压目录时 `dist` 会直接失败并提示先跑 `ensure:electron`（可用 `DSH_PET_ELECTRON_DIST` 指向现成目录）；CI 里设 `DSH_PET_ALLOW_ELECTRON_DOWNLOAD=1` 让它自行下载。
-- Linux 包额外带两个文件：`dsh-pet.sh` 启动脚本（源文件 `scripts/packaging/linux-launcher.sh`）与 `dsh-pet.desktop` 启动器（源文件 `scripts/packaging/dsh-pet.desktop`）。前者在沙箱起不来时按宿主同款策略加 `--no-sandbox` 重试一次；后者用 `%k` 自定位，双击即开，不往系统目录写任何东西。两者的可执行位由 `dist.mjs` 在打包后补。
-- 发版由 `v*` tag 触发 `.github/workflows/release-app.yml`：Windows job 挂 `dsh-pet-win-x64.zip`、Linux job 挂 `dsh-pet-linux-x64.tar.gz`、macOS job 挂 `dsh-pet-mac-arm64.zip`，都挂到该 tag 的 Release 上（不创建 Release、不改更新日志）。
+- ローカルに Electron の展開済みディレクトリが見つからない場合、`dist` は失敗し、先に `ensure:electron` を実行するよう案内します（`DSH_PET_ELECTRON_DIST` で既存のディレクトリを指定可能）。CI では `DSH_PET_ALLOW_ELECTRON_DOWNLOAD=1` を設定すると自動ダウンロードさせられます。
+- Linux 版には 2 つのファイルが追加されます。起動スクリプト `dsh-pet.sh`（ソースは `scripts/packaging/linux-launcher.sh`）とランチャー `dsh-pet.desktop`（ソースは `scripts/packaging/dsh-pet.desktop`）です。前者はサンドボックスが起動できないとき、ホストと同じ方針で `--no-sandbox` を付けて 1 回再試行します。後者は `%k` で自分の場所を特定し、ダブルクリックですぐ起動でき、システムディレクトリには一切書き込みません。両方の実行権限は `dist.mjs` がパッケージ後に付与します。
+- リリースは `v*` タグで `.github/workflows/release-app.yml` を起動します。Windows ジョブが `dsh-pet-win-x64.zip`、Linux ジョブが `dsh-pet-linux-x64.tar.gz`、macOS ジョブが `dsh-pet-mac-arm64.zip` を、それぞれそのタグの Release に添付します（Release の新規作成や更新履歴の変更は行いません）。
 
-### 能力边界
+### 利用できる機能と制限
 
-- **能用**：动画链、点击/拖拽/甩抛、右键菜单、多开、自定义动画与表情包、pet pack。
-- **不可用**：余额、碎碎念、对话、系统通知——没有 DSH 的凭据与模型连接，接口返回带 `reason` 的结构化失败（见 [API.md](API.md)）。
-- **配置**：与 DSH 同一份（`$DSH_HOME/dsh-pet/main-config.jsonc` → 包内默认）。
-- **只显示** `display` 含 `desktop` / `both` 的实例；端口默认 3080（占用则顺延）。
-- **可与 DSH 内运行同时开**，但共用 `%APPDATA%\dsh-pet-electron-helper`，可能互相踩缓存（仅告警）。
+- **利用可能**：アニメーションチェーン、クリック／ドラッグ／スロー、右クリックメニュー、複数匹表示、カスタムアニメーションとミーム画像、pet pack。
+- **利用不可**：残高、ひとりごと、チャット、システム通知。DSH の認証情報とモデル接続がないため、該当 API は `reason` 付きの構造化エラーを返します（[API.md](API.md) 参照）。
+- **設定**：DSH 版と同じものを使います（`$DSH_HOME/dsh-pet/main-config.jsonc` → パッケージ内の既定値）。
+- `display` が `desktop` / `both` のインスタンスのみ表示します。ポートは既定で 3080（使用中なら次の空きポートへずらします）。
+- DSH 内で動く版と同時に起動できますが、`%APPDATA%\dsh-pet-electron-helper` を共有するためキャッシュが衝突する可能性があります（警告のみ）。
 
-## 安装后你会看到什么
+## インストール後に表示されるもの
 
-默认配置是 `display: "both"`（浏览器与桌面都显示），所以重开 DSH 之后会依次出现两处，不必手动开：
+既定の設定は `display: "both"`（ブラウザとデスクトップの両方に表示）です。そのため DSH を再起動すると、次の順で 2 か所に現れます。手動で表示を切り替える必要はありません：
 
-1. **浏览器端先出现。** 宠物落在界面右上角（默认角落，设置页可改），此时桌面上还是空的。
-2. **宿主自动补桌面运行时。** 本机没有 Electron 时，插件会自己下载一份（落在 `~/.dsh/electron`，同一版本只下一次；默认走 npmmirror 镜像）。进度直接打在 DSH 的控制台里，形如：
+1. **まずブラウザ側に現れます。** ペットは画面右上（既定の角。設定ページで変更可能）に表示され、この時点ではデスクトップはまだ空です。
+2. **ホストがデスクトップ用ランタイムを自動で補います。** ローカルに Electron がない場合、プラグインが自動で 1 つダウンロードします（保存先は `~/.dsh/electron`。同じバージョンは 1 回だけ。既定では npmmirror のミラーを使用）。進行状況は DSH のコンソールに次のように表示されます：
 
    ```
    [dsh-pet] Electron not found, downloading to <用户目录>/.dsh/electron/electron.exe ...
@@ -143,16 +143,16 @@ npm run dist -- linux     # 显式指定平台（win32 / linux，缺省为当前
    [dsh-pet] download complete (37.5s), extracting to <用户目录>/.dsh/electron ...
    ```
 
-   这一步在**后台**进行，浏览器里的宠物照常可用；要等多久取决于网速（几十秒到几分钟），期间不用管它。
+   この処理は**バックグラウンド**で進み、ブラウザのペットはそのまま使えます。完了までの時間は回線速度次第で、数十秒から数分かかります。待っている間に操作する必要はありません。
 
-3. **桌面端随后出现。** 解压完自动拉起桌面 Helper，同一只宠物以透明窗形式落到桌面上——**此时屏幕上一共两只**：浏览器里一只、桌面上那只，共用同一份配置与同一套动画。
-4. **想只留一只。** 两条路都行，改完即时生效：
-   - **设置页**：选中该宠物 →「显示位置」下拉框 → 仅浏览器 / 仅桌面 / 两者都显示 / 都不显示；
-   - **宠物右键**：菜单里的「显示位置」子菜单 → 仅网页 / 仅桌面 / 两者 / 都不（不用回设置页）。
+3. **続いてデスクトップ側に現れます。** 展開が終わるとデスクトップ Helper が自動で起動し、同じペットが透明ウィンドウとしてデスクトップに表示されます。**この時点で画面上には 2 匹**います。ブラウザに 1 匹、デスクトップにもう 1 匹で、同じ設定と同じアニメーションを共有します。
+4. **1 匹だけにしたい場合。** 次のどちらでもよく、変更はすぐに反映されます：
+   - **設定ページ**：対象のペットを選び →「表示位置」のドロップダウンから「ブラウザのみ／デスクトップのみ／両方に表示／どちらも非表示」を選択。
+   - **ペットを右クリック**：メニューの「表示位置」サブメニューから「Web のみ／デスクトップのみ／両方／どちらも非表示」を選択（設定ページへ戻る必要はありません）。
 
-> 本机已有 `~/.dsh/electron`（之前下载过或跑过 `npm run ensure:electron`）或设了 `DSH_PET_ELECTRON_PATH` 指向现成可执行文件时，第 2 步会跳过，桌面端几乎立刻出现。下载失败**只影响桌面模式**：控制台会给出提示，浏览器里的宠物不受影响；网络受限时可以设 `DSH_PET_ELECTRON_MIRROR` 换镜像、`DSH_PET_ELECTRON_VERSION` 指定版本，重启后再试。
+> ローカルに `~/.dsh/electron` がある場合（以前にダウンロードした、または `npm run ensure:electron` を実行した）や、既存の実行ファイルを指す `DSH_PET_ELECTRON_PATH` が設定されている場合、手順 2 はスキップされ、デスクトップ版はほぼすぐに現れます。ダウンロードの失敗は**デスクトップモードだけに影響**します。コンソールに通知が出ても、ブラウザのペットは影響を受けません。ネットワークが制限されている環境では `DSH_PET_ELECTRON_MIRROR` でミラーを変更し、`DSH_PET_ELECTRON_VERSION` でバージョンを指定してから再起動後に再試行してください。
 
-## 下一步
+## 次のステップ
 
-- 大小、位置、多开、物理参数等配置：见 [CONFIG.md](CONFIG.md)
-- 想自己生成一只宠物：见 [MAKE-YOUR-OWN-PET.md](MAKE-YOUR-OWN-PET.md)
+- サイズ、位置、複数匹表示、物理パラメータなどの設定：[CONFIG.md](CONFIG.md)
+- 自分のペットを作りたい：[MAKE-YOUR-OWN-PET.md](MAKE-YOUR-OWN-PET.md)

@@ -113,7 +113,7 @@ export async function handleStateRoutes(deps: PetRouteDeps, input: RouteInput): 
       return { kind: 'text', status: 204, body: '' };
     }
     if (method !== 'POST') return methodNotAllowed();
-    if (Buffer.byteLength(body ?? '', 'utf8') > 8 * 1024) return payloadTooLarge('body too large');
+    if (Buffer.byteLength(body ?? '', 'utf8') > 8 * 1024) return payloadTooLarge('リクエスト本文が大きすぎます');
     let parsed: unknown;
     try {
       parsed = JSON.parse(body ?? '');
@@ -124,7 +124,7 @@ export async function handleStateRoutes(deps: PetRouteDeps, input: RouteInput): 
     const payload = parsed as { state?: unknown; task?: unknown };
     const state = payload.state;
     if (typeof state !== 'string' || !(HOST_WORK_STATUS_STATES as readonly string[]).includes(state))
-      return failResult('bad-request', `state 必须是 ${HOST_WORK_STATUS_STATES.join(' / ')} 之一`);
+      return failResult('bad-request', `state は ${HOST_WORK_STATUS_STATES.join(' / ')} のいずれかにしてください`);
     let task: string | null | undefined;
     if (Object.prototype.hasOwnProperty.call(payload, 'task')) {
       if (payload.task === null) {
@@ -134,12 +134,12 @@ export async function handleStateRoutes(deps: PetRouteDeps, input: RouteInput): 
         if (trimmed === '') {
           task = null;
         } else if (Array.from(trimmed).length > TASK_TEXT_MAX) {
-          return failResult('bad-request', `task too long (max ${TASK_TEXT_MAX} code points)`);
+          return failResult('bad-request', `task が長すぎます（最大 ${TASK_TEXT_MAX} コードポイント）`);
         } else {
           task = trimmed;
         }
       } else {
-        return failResult('bad-request', 'invalid task');
+        return failResult('bad-request', 'task が不正です');
       }
     }
     workStatus.setState(EXTERNAL_WORK_SESSION, state as HostWorkStatusState, nextExternalWorkSeq());

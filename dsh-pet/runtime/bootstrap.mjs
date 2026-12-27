@@ -21,7 +21,7 @@ try {
 } catch (error) {
   // 打包应用没有控制台：这里不写出来，用户那边只剩「双击没反应」，连哪条臂失败都看不出来。
   process.stderr.write(
-    `[dsh-pet] 打包入口加载失败（${isProbe ? '探测臂' : '应用臂'}）：` +
+    `[dsh-pet] パッケージ起動エントリの読み込みに失敗しました（${isProbe ? 'DPI プローブ側' : 'アプリ側'}）：` +
       `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );
   process.exit(1);

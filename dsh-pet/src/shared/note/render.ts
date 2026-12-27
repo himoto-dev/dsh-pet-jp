@@ -43,9 +43,9 @@ const DELETE_ARM_MS = 2500;
 
 /** 空态的三种文案：与 format.emptyKindFor 的判定一一对应。 */
 const EMPTY_TEXT: Record<NoteEmptyKind, { title: string; hint: string }> = {
-  'no-notes': { title: '还没有笔记', hint: '点右上角 ＋ 记下第一条' },
-  filtered: { title: '没有匹配的笔记', hint: '换个关键词，或把筛选切回「全部」' },
-  'archived-empty': { title: '没有已归档的笔记', hint: '归档的笔记会收在这里' },
+  'no-notes': { title: 'ノートはまだありません', hint: '右上の ＋ から最初の1件を作成' },
+  filtered: { title: '一致するノートがありません', hint: 'キーワードを変えるか、絞り込みを「すべて」に戻してください' },
+  'archived-empty': { title: 'アーカイブされたノートはありません', hint: 'アーカイブしたノートがここに表示されます' },
 };
 
 /**
@@ -57,7 +57,7 @@ const EMPTY_TEXT: Record<NoteEmptyKind, { title: string; hint: string }> = {
 export function showNoteView(parts: NotePanelParts, view: 'list' | 'detail'): void {
   parts.listView.classList.toggle('is-on', view === 'list');
   parts.detailView.classList.toggle('is-on', view === 'detail');
-  parts.headTitle.textContent = view === 'list' ? '笔记' : '';
+  parts.headTitle.textContent = view === 'list' ? 'ノート' : '';
 }
 
 /** 清单屏的一次绘制输入：元素、数据、条件、回调与时钟。 */
@@ -84,12 +84,12 @@ export interface NoteListView {
 export function renderNoteList(view: NoteListView): void {
   const { parts, notes, query, handlers, now, todoTitles } = view;
   const visible = filterNotes(notes, query);
-  parts.count.textContent = visible.length === 0 ? '' : `${visible.length} 篇`;
+  parts.count.textContent = visible.length === 0 ? '' : `${visible.length} 件`;
 
   // 「来自待办」筛选条：只有按待办筛选时才出现。标题取不到（待办已删）就退回一句通用文案，
   // 不能让筛选条凭空消失——那样用户就找不到「清除筛选」的入口了。
   if (query.todoId !== null) {
-    parts.chipText.textContent = '来自待办：' + (todoTitles.get(query.todoId) ?? '未命名待办');
+    parts.chipText.textContent = 'ToDoから：' + (todoTitles.get(query.todoId) ?? '無題のToDo');
     parts.chipRow.hidden = false;
   } else {
     parts.chipRow.hidden = true;
@@ -186,21 +186,21 @@ export function renderNoteDetail(view: NoteDetailView): void {
   parts.titleInput.readOnly = !editing;
   parts.categoryInput.value = note.category ?? '';
   parts.categoryInput.readOnly = !editing;
-  parts.chars.textContent = `${charCount(note.body)} 字`;
-  parts.todoButton.textContent = todoTitle === undefined ? '不关联待办' : `关联「${todoTitle}」`;
+  parts.chars.textContent = `${charCount(note.body)} 文字`;
+  parts.todoButton.textContent = todoTitle === undefined ? 'ToDoなし' : `ToDo「${todoTitle}」`;
   parts.todoButton.classList.toggle('is-on', todoTitle !== undefined);
 
   parts.pinButton.classList.toggle('is-on', note.isPinned);
   parts.pinButton.setAttribute('aria-pressed', String(note.isPinned));
   // 悬浮文字跟着状态变，写进 data-tip；用 title 的话会再弹一次系统提示，与自绘气泡重复。
-  parts.pinButton.dataset.tip = note.isPinned ? '取消置顶' : '置顶';
+  parts.pinButton.dataset.tip = note.isPinned ? 'ピン留めを解除' : 'ピン留め';
   parts.archiveButton.classList.toggle('is-on', note.isArchived);
   parts.archiveButton.setAttribute('aria-pressed', String(note.isArchived));
-  parts.archiveButton.dataset.tip = note.isArchived ? '取消归档' : '归档';
+  parts.archiveButton.dataset.tip = note.isArchived ? 'アーカイブを解除' : 'アーカイブ';
   parts.editToggle.textContent = '';
   parts.editToggle.appendChild(createNoteIcon(editing ? 'preview' : 'edit'));
-  parts.editToggle.setAttribute('aria-label', editing ? '预览' : '编辑');
-  parts.editToggle.dataset.tip = editing ? '预览' : '编辑';
+  parts.editToggle.setAttribute('aria-label', editing ? 'プレビュー' : '編集');
+  parts.editToggle.dataset.tip = editing ? 'プレビュー' : '編集';
 
   parts.textarea.hidden = !editing;
   parts.preview.hidden = editing;
@@ -211,7 +211,7 @@ export function renderNoteDetail(view: NoteDetailView): void {
   } else {
     parts.preview.textContent = '';
     if (note.body.trim() === '') {
-      parts.preview.appendChild(element('p', 'dsh-pet-note-p', '（还没有正文）'));
+      parts.preview.appendChild(element('p', 'dsh-pet-note-p', '（本文はまだありません）'));
     } else {
       appendMarkdown(parts.preview, parseMarkdown(note.body));
     }
@@ -252,7 +252,7 @@ function applyDeleteArm(parts: NotePanelParts, onDelete: () => void): void {
     delete node.dataset.armed;
     node.textContent = '';
     node.appendChild(createNoteIcon('trash'));
-    node.dataset.tip = '删除';
+    node.dataset.tip = '削除';
     node.classList.remove('is-armed');
   };
   restore();
@@ -263,8 +263,8 @@ function applyDeleteArm(parts: NotePanelParts, onDelete: () => void): void {
     }
     node.dataset.armed = '1';
     // 二次确认只换文案不换位置：按钮宽度会变，但它在头部最后一位，不会把别的按钮挤走。
-    node.textContent = '确认删除？';
-    node.dataset.tip = '再点一次删除';
+    node.textContent = '削除しますか？';
+    node.dataset.tip = 'もう一度押すと削除';
     node.classList.add('is-armed');
     const timer = window.setTimeout(() => {
       if (!node.isConnected) return;

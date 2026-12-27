@@ -1,85 +1,85 @@
-# 从零生成你自己的宠物（完整流程）
+# オリジナルのペットをゼロから作る（完全ガイド）
 
-> 返回 [README](README.md) ｜ 全流程：AI 提示词 → 绿幕视频 → 透明动画 → 插件 → 发布。换角色、换动作、换风格，均可复现。
+> [README](README.md) に戻る ｜ 全体の流れ：AI プロンプト → グリーンバック動画 → 透明アニメーション → プラグイン → リリース。キャラクター、動き、テイストを変えても、すべて再現できます。
 
-## ① 提示词 → 源视频
+## ① プロンプト → 元動画
 
-用 AI 视频生成工具（如可灵、Runway、豆包等，本项目素材即由豆包生成），按 `prompts/桌面宠物 10 秒动作提示词.md` 的配方，一个动作生成一段 10 秒绿幕视频：
+AI 動画生成ツール（Kling、Runway、豆包など。本プロジェクトの素材も豆包で生成）を使い、`prompts/デスクトップペット10秒アクション・プロンプト.md` のレシピに沿って、1 つの動作につき 10 秒のグリーンバック動画を生成します：
 
-- 视频比例 16:9，背景纯绿幕（#00FF00）
-- 人物位置/大小固定（头顶 ~20% 高度、脚底 ~85% 高度）
-- 动作全程在画幅内，首尾帧为标准正面站立
-- 每段动画按秒分解（0-10s 各阶段动作）
+- 動画のアスペクト比は 16:9、背景は純粋なグリーンバック（#00FF00）
+- キャラクターの位置と大きさを固定（頭のてっぺんは高さの約 20%、足元は約 85%）
+- 動作は最後まで画面内に収め、最初と最後のフレームは正面にまっすぐ立った状態にする
+- 各アニメーションを秒単位で分解する（0〜10s の各段階の動き）
 
-生成结果按动作各存一个 mp4，放入 `video/`。
+生成結果は動作ごとに 1 つの mp4 として保存し、`video/` に置きます。
 
-> **源视频获取**：为控制仓库体积，`video/` 源视频不入 git。Releases 提供**打包压缩包**，浏览器直接下载即可：
+> **元動画の入手**：リポジトリの容量を抑えるため、`video/` の元動画は git に含めていません。Releases では**まとめた圧縮パッケージ**を配布しており、ブラウザからそのままダウンロードできます：
 >
-> - `assets-videos.zip` —— 全部源视频压缩包（中文名 mp4，解压后放入 `video/`）
+> - `assets-videos.zip` —— すべての元動画をまとめた圧縮パッケージ（ファイル名は中国語の mp4。展開して `video/` に置く）
 >
-> 解压：`Expand-Archive assets-videos.zip`（Windows）或 `unzip assets-videos.zip`，把 mp4 放回 `video/` 即可运行素材链。
+> 展開：Windows では `Expand-Archive assets-videos.zip`、その他では `unzip assets-videos.zip`。mp4 を `video/` に戻せば、素材パイプラインを実行できます。
 
-## ①.5 🌙 多段接力的动作（睡觉）
+## ①.5 🌙 複数段つなぎの動作（おやすみ）
 
-睡觉不是一个动作，而是**三段接力**：入睡 → 循环（无限）→ 醒来，由右键「睡觉」与点击唤醒驱动。提示词单独放在 [`prompts/睡觉动作提示词.md`](prompts/睡觉动作提示词.md)，与 10 秒动作提示词的区别必须照做：
+おやすみは 1 本の動作ではなく、**3 段階のリレー**です：寝つく → ループ（無限） → 起きる。右クリックの「寝る」とクリックでの起床で切り替わります。専用のプロンプトは [`prompts/おやすみアクション・プロンプト.md`](prompts/おやすみアクション・プロンプト.md) にあり、10 秒動作のプロンプトとの違いは必ず守ってください：
 
-- 入睡与循环段**结尾不许回到站立**，只有醒来段才回站立；循环段首尾两帧必须完全相同，否则循环处会跳。
-- 三段共用同一条地面线、同一角色大小；生成后先比对「入睡尾帧 = 循环首帧 = 醒来首帧」「醒来尾帧 = 入睡首帧」再进素材链。
-- 素材链其余步骤不变（同样落 `dsh-pet/assets/webm/`），最后把三个名字写进配置的 `animations.sleep`：一套 = `start` / `loop` / `end` 各一个候选数组，可以配多套（蹲着睡、趴着睡…）；结构见 `dsh-pet/assets/config.jsonc` 里的 `sleep` 注释。
+- 寝つきとループの**最後は立ち姿に戻してはいけません**。立ち姿に戻るのは目覚めの段階だけです。ループの最初と最後のフレームは完全に一致している必要があります。一致しないと、ループの継ぎ目でガクッと飛びます。
+- 3 段階とも同じ地面のラインと同じキャラクターの大きさを共有します。生成後、「寝つきの最終フレーム = ループの最初のフレーム = 目覚めの最初のフレーム」「目覚めの最終フレーム = 寝つきの最初のフレーム」を照合してから素材パイプラインへ進んでください。
+- 素材パイプラインのほかの手順は変わりません（同じく `dsh-pet/assets/webm/` に置きます）。最後に 3 つの名前を設定の `animations.sleep` に書きます。1 セット = `start` / `loop` / `end` それぞれ 1 つの候補配列で、複数セットを設定できます（うずくまって寝る、うつ伏せで寝る……）。構造は `dsh-pet/assets/config.jsonc` の `sleep` のコメントを参照してください。
 
-## ② 源视频 → 透明动画（素材链）
+## ② 元動画 → 透明アニメーション（素材パイプライン）
 
-step02（透明视频）有**两条路线，按需二选一**（默认自动、人人可复现；效果不佳可用 PR 手工抠像覆盖）：
+step02（透明動画）には**2 つのルートがあり、必要に応じてどちらかを選びます**（既定は自動で、誰でも再現可能。仕上がりが物足りなければ PR で手動切り抜きに差し替えられます）：
 
 ```sh
 cd scripts
-# 路线 A（默认）：自动绿幕抠像（HSV 色相，无需人工）
-python watermark_step01.py   # 水印遮罩填充 → step01/
-python chroma_step02.py      # 绿幕抠像转透明 → step02/
+# ルート A（既定）：グリーンバックを自動キーイング（HSV 色相、手作業なし）
+python watermark_step01.py   # 透かしマスクを塗りつぶし → step01/
+python chroma_step02.py      # グリーンバックを透過に変換 → step02/
 
-# 路线 B（可选）：PR 手工抠像覆盖（针对含第三方物品/自动抠像效果不佳的动作）
-#   1. 在 PR 里手工抠像，导出带 alpha 的透明 .mov（如 ProRes 4444 with Alpha）
-#   2. 放入 pr/，文件名与动作名一致（如 吃白饭.mov）
-python pr_import_step02.py   # pr/*.mov → step02/（透明 webm，覆盖该动作自动抠像结果）
+# ルート B（任意）：PR で手動切り抜きして上書き（第三者の小物が写る／自動キーイングが苦手な動作向け）
+#   1. PR で手動マスクし、アルファ付きの透過 .mov を書き出す（例：ProRes 4444 with Alpha）
+#   2. pr/ に、動作名と同じファイル名で置く（例：白ごはんを食べる.mov）
+python pr_import_step02.py   # pr/*.mov → step02/（透過 webm。その動作の自動キーイング結果を上書き）
 
-# 后续步骤两条路线共用：
-python normalize_step03.py   # 归一化 2160×1215 统一站立居中 → step03/
-python encode_thumbs.py      # 转码 640×360 播放变体 → step04/
+# 以降の手順はどちらのルートでも共通：
+python normalize_step03.py   # 2160×1215 に正規化し、立ち姿を中央に揃える → step03/
+python encode_thumbs.py      # 640×360 の再生用バリアントへ変換 → step04/
 ```
 
-**依赖**：Python 3 + ffmpeg + numpy + scipy（素材链脚本自动用工作区 `.tools/` 下的 ffmpeg）。
+**依存関係**：Python 3 + ffmpeg + numpy + scipy（素材パイプラインのスクリプトはワークスペースの `.tools/` にある ffmpeg を自動で使います）。
 
-> **本项目全部采用路线 B**（全部动作均为 PR 手工抠像）：对"含第三方物品/透明边缘复杂"的动作，自动 HSV 抠像易残边或误抠，PR 手动遮罩更精细。两条路线产出同一级 `step02/`，后续步骤完全一致；`chroma_step02.py` 保留为自动化兜底，任何动作仍可一键自动生成。
+> **本プロジェクトではすべてルート B を採用しています**（全動作を PR で手動切り抜き）。「第三者の小物が写っている／透明部分の境界が複雑」な動作では、自動 HSV キーイングは縁が残ったり背景を誤って抜いたりしやすいため、PR の手動マスクのほうが精細です。どちらのルートも同じ階層の `step02/` を出力するので、以降の手順はまったく同じです。`chroma_step02.py` は自動化のフォールバックとして残してあり、どの動作でもワンクリックで自動生成できます。
 
-## ②.5 🍎 Safari/HEVC 兼容素材（macOS 专用 mov）
+## ②.5 🍎 Safari/HEVC 対応素材（macOS 専用 mov）
 
-插件默认只发布 `.webm`（VP9-alpha），Safari/WKWebView 不认 webm alpha（黑底），macOS 需要在 GitHub Release 下载官方转码的 **HEVC-with-Alpha `.mov`** 素材使用，两步：
+プラグインが既定で配布するのは `.webm`（VP9-alpha）のみです。Safari/WKWebView は WebM の alpha を扱えず黒背景になるため、macOS では GitHub Release で公式にトランスコードされた **HEVC-with-Alpha の `.mov`** 素材をダウンロードして使います。手順は 2 つです：
 
-1. **下载**：<https://github.com/PC2005-cloud/dsh-pet/releases/tag/assets-mov>（固定 tag，保持最新；zip 解压后文件名与 webm 一一对应）
-2. **放入**：`.mov` 文件放进 `$DSH_HOME/dsh-pet/main-animation/mov/`（pet pack 宠物则是 `pet/<种类名>-animation/mov/`）
+1. **ダウンロード**：<https://github.com/PC2005-cloud/dsh-pet/releases/tag/assets-mov>（固定タグで、常に最新の状態。zip を展開するとファイル名は WebM と 1 対 1 で対応しています）
+2. **配置**：`.mov` ファイルを `$DSH_HOME/dsh-pet/main-animation/mov/` に置きます（pet pack のペットなら `pet/<種類名>-animation/mov/`）
 
-## ③ 动画 → 插件
+## ③ アニメーション → プラグイン
 
 ```sh
-# 把 step04 的播放变体同步进插件包（webm 直接 cp）
-cp step04/*.webm dsh-pet/assets/webm/   # 播放格式（VP9-alpha）
+# step04 の再生用バリアントをプラグインパッケージへ同期（webm をそのままコピー）
+cp step04/*.webm dsh-pet/assets/webm/   # 再生形式（VP9-alpha）
 
-# 本地安装插件（--profile 填实际在用的那个：dsh web → web，桌面应用 → desktop；
-# 详见 INSTALL.md 的「从源码安装」；
-# file: 指向插件目录 dsh-pet/dsh-pet）
+# ローカルへプラグインをインストール（--profile は使用中の画面に合わせる：dsh web → web、デスクトップアプリ → desktop。
+# 詳しくは INSTALL.md の「ソースからインストール」を参照。
+# file: はプラグインディレクトリ dsh-pet/dsh-pet を指定）
 dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 ```
 
-> 中间产物（step01-04）由脚本生成、不入仓库；`video/` 源视频和脚本是成果、入库维护。
+> 中間生成物（step01〜04）はスクリプトが生成するもので、リポジトリには含めません。`video/` の元動画とスクリプトは成果物としてリポジトリで管理します。
 
-## 🎯 发布（单一 webm 格式）
+## 🎯 リリース（WebM 単一形式）
 
-插件只发布一个 npm 包、一个素材格式（webm）；`files` 收敛为固定清单（lib / src / assets/webm / runtime/electron-helper / assets/fonts / assets/pic / assets/config.jsonc / scripts/ensure-electron.mjs / cordis.patch.yml，见 `prepare.js`；浏览器与桌面模式共用，包体最小）：
+プラグインが配布する npm パッケージは 1 つ、素材形式も WebM の 1 つだけです。`files` は固定リストに絞られています（lib / src / assets/webm / runtime/electron-helper / assets/fonts / assets/pic / assets/config.jsonc / scripts/ensure-electron.mjs / cordis.patch.yml。一覧は `prepare.js` を参照）。ブラウザとデスクトップモードで共通のものだけを入れ、パッケージサイズを最小限に抑えています：
 
 ```sh
 cd dsh-pet
-npm publish --tag latest   # prepack 自动执行构建（完整产物 + 收敛 files），无需手动构建
+npm publish --tag latest   # prepack が自動でビルド（完全な成果物＋files の絞り込み）。手動ビルドは不要
 ```
 
-- client 端按运行时判断播放扩展名：macOS WebKit（Safari/WKWebView）自动用 `.mov`，其余用 `.webm`
-- 需要 Safari/HEVC 版（macOS）：mov 素材官方发布在 GitHub Release `assets-mov`，下载解压进 `main-animation/mov/` 即可
+- クライアント側は実行環境に応じて再生する拡張子を選びます。macOS の WebKit（Safari/WKWebView）では自動的に `.mov`、それ以外では `.webm` を使います。
+- Safari/HEVC 版（macOS）が必要な場合：mov 素材は GitHub Release の `assets-mov` で公式に配布しています。ダウンロードして展開し、`main-animation/mov/` に置けば完了です。

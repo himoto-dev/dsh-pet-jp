@@ -203,7 +203,7 @@ function createTray({
       ...(dataLocationMarker
         ? [
             {
-              label: '本地配置',
+              label: 'ローカル設定',
               type: 'checkbox',
               checked: fs.existsSync(dataLocationMarker),
               click: () => void toggleDataLocation(),
@@ -213,14 +213,14 @@ function createTray({
       ...(canAutostart
         ? [
             {
-              label: '开机自启',
+              label: '自動起動',
               type: 'checkbox',
               checked: isAutostartOn(),
               click: () => void toggleAutostart(),
             },
           ]
         : []),
-      ...(canQuit ? [{ label: '退出', click: quitApp }] : []),
+      ...(canQuit ? [{ label: '終了', click: quitApp }] : []),
     ];
     return Menu.buildFromTemplate([
       ...pets.map((pet) => ({
@@ -246,7 +246,7 @@ function createTray({
       const menu = await buildMenu();
       if (menu === null) return;
       tray = new Tray(trayIcon());
-      tray.setToolTip('dsh-pet 桌面宠物');
+      tray.setToolTip('dsh-pet デスクトップペット');
       tray.setContextMenu(menu);
       // Windows 上 setContextMenu 只接管右键，左键默认什么都不做（macOS 相反：左键即弹菜单）
       if (platform.leftClickPopsMenu) tray.on('click', () => tray.popUpContextMenu());

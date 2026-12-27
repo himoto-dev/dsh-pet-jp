@@ -14,8 +14,8 @@ const TTS_ENDPOINT = 'https://api.deepseek.com/v1/tools/tts';
 
 /** 官方声明的音色：`id` 就是请求里的 `voice_id`，其余字段只用于展示。 */
 const VOICES = [
-  { id: 'stella', name: '海星', tag: '女声' },
-  { id: 'tide', name: '暗潮', tag: '男声' },
+  { id: 'stella', name: 'ステラ', tag: '女性の声' },
+  { id: 'tide', name: 'タイド', tag: '男性の声' },
 ] as const;
 
 /** 取 DEEPSEEK_API_KEY 的回调；没配置时返回 undefined。 */
@@ -36,7 +36,7 @@ export function createDeepseekTtsProvider(deps: { resolveKey: ResolveKey }): Voi
     timeoutMs: 60_000,
     async synthesize({ text, voice, signal }: SynthInput): Promise<Uint8Array> {
       const key = await deps.resolveKey();
-      if (!key) throw new Error('DEEPSEEK_API_KEY is not configured');
+      if (!key) throw new Error('DEEPSEEK_API_KEY が設定されていません');
       const res = await fetch(TTS_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
@@ -44,7 +44,7 @@ export function createDeepseekTtsProvider(deps: { resolveKey: ResolveKey }): Voi
         body: JSON.stringify({ text, voice_id: voice, format: 'wav' }),
         signal,
       });
-      if (!res.ok) throw new Error(`deepseek tts HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`DeepSeek の音声合成 API が HTTP ${res.status} を返しました`);
       return new Uint8Array(await res.arrayBuffer());
     },
   };

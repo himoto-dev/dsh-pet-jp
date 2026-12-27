@@ -21,10 +21,10 @@ export const isSleepAllowedAction = (action: string | undefined): boolean =>
 
 /** 四个显示位置的菜单文案；键是 {@link DISPLAY_ORDER} 的元素，顺序以那边为准。 */
 const DISPLAY_LABELS: Readonly<Record<PetDisplay, string>> = {
-  web: '仅网页',
-  desktop: '仅桌面',
-  both: '两者',
-  none: '都不',
+  web: 'ブラウザのみ',
+  desktop: 'デスクトップのみ',
+  both: '両方に表示',
+  none: 'どちらも非表示',
 };
 
 /** 「显示位置」子菜单：两端注入同一份，文案与设置页的显示位置下拉框一致。
@@ -115,9 +115,9 @@ export function buildMoreBranch(items: readonly MenuMoreItem[]): MenuBranch | nu
 
 /** 事件名 → 分类标签（无映射时用事件名本身）。 */
 const EVENT_LABELS: Record<string, string> = {
-  balance: '余额档位',
-  whisper: '碎碎念',
-  workStatus: '工作状态',
+  balance: '残高レベル',
+  whisper: 'ひとりごと',
+  workStatus: '作業状態',
 };
 
 /** 把动画名包成叶子。 */
@@ -127,11 +127,11 @@ export const leaf = (anim: string): MenuLeaf => ({ label: anim, anim });
 export function buildMenuTree(animations: Animations): MenuNode[] {
   const groups: MenuNode[] = [];
   const pools: Array<[string, string[]]> = [
-    ['待机', animations.idle],
-    ['转向', animations.turn],
-    ['拖拽', animations.drag],
-    ['点击回应', animations.clicks],
-    ['移动', animations.moves.actions.map((m) => m.name)],
+    ['待機', animations.idle],
+    ['方向転換', animations.turn],
+    ['ドラッグ', animations.drag],
+    ['クリック反応', animations.clicks],
+    ['移動', animations.moves.actions.map((m) => m.name)],
   ];
   for (const [label, pool] of pools) {
     if (pool.length) groups.push({ label, children: pool.map(leaf) });

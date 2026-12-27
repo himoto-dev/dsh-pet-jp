@@ -1,24 +1,26 @@
 /**
- * 极简 LLM 适配器：只为让五个 mock 服务商出现在 DSH 的模型选择器里，不参与真实对话。
+ * 最小限の LLM アダプター：5 つの mock プロバイダーを DSH のモデル選択肢に表示させるためだけのもので、
+ * 実際の会話には参加しません。
  *
- * 走鸭子类型而非继承 `LlmAdapter`：探针不声明对 `@deepseek-ai/dsh-llm` 的依赖，
- * `ctx.llm.registerAdapter()` 运行时也不做 instanceof 校验。各方法的默认值照抄基类。
+ * `LlmAdapter` を継承せずダックタイピングで実装します：プローブは `@deepseek-ai/dsh-llm` への依存を
+ * 宣言せず、`ctx.llm.registerAdapter()` も実行時に instanceof の検証を行いません。各メソッドの既定値は
+ * 基底クラスと同じです。
  * @module dsh-cordis-probe/mock-adapter
  */
 
-/** 每个 mock 服务商都只广告这一个模型（GUI 只列有模型的适配器）。 */
-const MODEL = { id: 'mock', name: 'Mock（不参与对话）' };
+/** 各 mock プロバイダーはこの 1 モデルだけを告知します（GUI はモデルを持つアダプターだけを一覧に出す）。 */
+const MODEL = { id: 'mock', name: 'Mock（会話には参加しません）' };
 
-/** 对话不可用：被选中后调模型会拿到这个错误，提示它只是余额测试桩。 */
+/** 会話不可：選択されたあとモデルを呼び出すとこのエラーになり、残高テスト用のスタブであることを示します。 */
 async function* unavailable() {
-  throw new Error('cordis-probe: mock 服务商只用于测试余额气泡，不参与对话');
+  throw new Error('cordis-probe: mock プロバイダーは残高のふきだしのテスト専用で、会話には参加しません');
 }
 
 /**
- * 造一个 mock 适配器。
+ * mock アダプターを 1 つ作ります。
  *
- * @param names - provider id → 选择器里显示的名字。
- * @returns 实现 `ctx.llm.registerAdapter()` 所需全部方法的普通对象。
+ * @param names - provider id → 選択肢に表示する名前。
+ * @returns `ctx.llm.registerAdapter()` が必要とするすべてのメソッドを備えた通常のオブジェクト。
  */
 export function createMockAdapter(names) {
   const resolve = (provider, model) => ({ provider, id: model, name: MODEL.name });
@@ -31,7 +33,7 @@ export function createMockAdapter(names) {
       height: image.height,
       maxBytes: image.bytes,
     }),
-    // 模型元数据必须带上 provider 且与注册的 id 一致，否则 DSH 判 INVALID_CATALOG
+    // モデルのメタデータには provider を含め、登録した id と一致させる必要がある（一致しないと DSH が INVALID_CATALOG と判定）
     listModels: async (provider) => [{ provider, id: MODEL.id, name: MODEL.name }],
     resolveModel: async (provider, model) => resolve(provider, model),
     prepareCall: async (provider, model) => ({ model: resolve(provider, model), stream: unavailable }),

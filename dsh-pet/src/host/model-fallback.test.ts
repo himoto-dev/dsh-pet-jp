@@ -114,7 +114,7 @@ describe('generateWhisper —— 配置模型优先、失败回落当前对话',
   test('两边都拿不到模型 → provider-missing，且一次都不调用 LLM', async () => {
     const { ctx, calls } = fakeCtx('throw', {});
     const r = await generateWhisper(ctx, { system: '人设' });
-    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' });
+    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '現在の会話にモデルが設定されていません' });
     assert.deepEqual(calls, []);
   });
 
@@ -165,7 +165,7 @@ describe('generateChat —— 同一套回落规则（chatModel）', () => {
       pool: [],
       preferred: undefined,
     });
-    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' });
+    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '現在の会話にモデルが設定されていません' });
     assert.deepEqual(calls, []);
   });
 });
@@ -232,7 +232,7 @@ describe('调用形状 —— 调用身份与真实失败原因', () => {
       pool: [],
       preferred: CONFIGURED,
     });
-    assert.equal(r.ok === false && r.message, '模型未返回文本');
+    assert.equal(r.ok === false && r.message, 'モデルからテキストが返りませんでした');
   });
 });
 

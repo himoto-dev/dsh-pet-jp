@@ -43,10 +43,10 @@ export function helperRunIsStable(elapsedMs: number): boolean {
 
 /** Windows NTSTATUS 退出码 → 中文短语；只收「进程被系统当场终止」这一类，其余不收录。 */
 const WINDOWS_EXIT_MEANINGS: Readonly<Record<number, string>> = {
-  0xc0000005: '访问违例',
-  [SANDBOX_INIT_FAILED_CODE]: '断点（沙箱初始化失败）',
-  0xc0000135: '缺少 DLL',
-  0xc0000142: 'DLL 初始化失败',
+  0xc0000005: 'アクセス違反',
+  [SANDBOX_INIT_FAILED_CODE]: 'ブレークポイント（サンドボックスの初期化失敗）',
+  0xc0000135: 'DLL が見つかりません',
+  0xc0000142: 'DLL の初期化に失敗しました',
 };
 
 /**
@@ -93,17 +93,17 @@ function describeCodeDetail(code: number | null): string {
  * @returns 一句面向用户的建议文本（含可复制的环境变量名）。
  */
 export function crashLoopAdvice(platform: NodeJS.Platform): string {
-  const raise = '或设 DSH_PET_RESTART_MAX_FAILURES 提高重试上限后重启。';
+  const raise = 'または DSH_PET_RESTART_MAX_FAILURES で再試行の上限を増やしてから再起動してください。';
   if (platform === 'win32') {
     return (
-      '换一个 Electron 版本（删掉日志里 electron= 指向的目录，用 DSH_PET_ELECTRON_VERSION 指定可用版本后重启），' +
-      `或用 DSH_PET_ELECTRON_PATH 指向本机能开窗的 electron.exe；${raise}`
+      '別の Electron バージョンに切り替えてください（ログの electron= が指すディレクトリを削除し、DSH_PET_ELECTRON_VERSION で利用可能なバージョンを指定して再起動）。' +
+      `または DSH_PET_ELECTRON_PATH でこの環境でウィンドウを開ける electron.exe を指定してください。${raise}`
     );
   }
   if (platform === 'linux') {
-    return `确认有可用显示环境（DISPLAY / WAYLAND_DISPLAY，无显示时用 Xvfb 并设 DSH_PET_DESKTOP_FORCE=1）；${raise}`;
+    return `使用できる表示環境（DISPLAY / WAYLAND_DISPLAY）があるか確認してください（表示環境がない場合は Xvfb を使い、DSH_PET_DESKTOP_FORCE=1 を設定してください）。${raise}`;
   }
-  return `用 DSH_PET_ELECTRON_PATH 指向本机能开窗的 Electron；${raise}`;
+  return `DSH_PET_ELECTRON_PATH でこの環境でウィンドウを開ける Electron を指定してください。${raise}`;
 }
 
 /**

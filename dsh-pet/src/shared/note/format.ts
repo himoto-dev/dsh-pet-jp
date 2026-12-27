@@ -65,14 +65,14 @@ function dayDiff(target: Date, base: Date): number {
 export function relativeTime(at: number, now: number): string {
   const diff = now - at;
   // 时钟回拨或未来时间：按「刚刚」处理，不显示「-3 小时前」这种怪东西。
-  if (diff < MINUTE_MS) return '刚刚';
-  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)} 分钟前`;
+  if (diff < MINUTE_MS) return 'たった今';
+  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)}分前`;
   const at$ = new Date(at);
   // 参数顺序是 (较晚, 较早)，得到「过去了几个自然日」；反过来会得到负数。
   const days = dayDiff(new Date(now), at$);
-  if (days === 0) return `${Math.floor(diff / HOUR_MS)} 小时前`;
-  if (days === 1) return '昨天';
-  if (days < 7) return `${days} 天前`;
+  if (days === 0) return `${Math.floor(diff / HOUR_MS)}時間前`;
+  if (days === 1) return '昨日';
+  if (days < 7) return `${days}日前`;
   const sameYear = at$.getFullYear() === new Date(now).getFullYear();
   const monthDay = `${at$.getMonth() + 1}月${at$.getDate()}日`;
   return sameYear ? monthDay : `${at$.getFullYear()}年${monthDay}`;

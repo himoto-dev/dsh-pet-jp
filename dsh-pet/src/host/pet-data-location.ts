@@ -52,7 +52,7 @@ export function setLocalDataEnabled(localDir: string, enabled: boolean): void {
     try {
       rmSync(marker, { force: true });
     } catch (error) {
-      throw new Error(`无法关闭本地数据目录：${marker} 删除失败`, { cause: error });
+      throw new Error(`ローカルデータディレクトリを無効にできません：${marker} の削除に失敗しました`, { cause: error });
     }
     return;
   }
@@ -60,7 +60,10 @@ export function setLocalDataEnabled(localDir: string, enabled: boolean): void {
     mkdirSync(localDir, { recursive: true });
     writeFileSync(marker, '', 'utf8');
   } catch (error) {
-    throw new Error(`数据目录不可用：${localDir} 不可写（是否安装在需要管理员权限的目录？）`, { cause: error });
+    throw new Error(
+      `データディレクトリを使用できません：${localDir} に書き込めません（管理者権限が必要なディレクトリにインストールしていませんか？）`,
+      { cause: error },
+    );
   }
 }
 

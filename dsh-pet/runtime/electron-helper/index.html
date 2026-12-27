@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="ja">
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self' http: https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data:; media-src 'self' http: https: blob:; font-src 'self' http: https: data:"
     />
-    <title>dsh-pet 桌宠（桌面模式）</title>
+    <title>dsh-pet デスクトップペット（デスクトップモード）</title>
     <style>
       * {
         box-sizing: border-box;
@@ -19,7 +19,9 @@
         height: 100%;
         background: transparent;
         overflow: hidden;
-        font-family: 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+        font-family:
+          'DshPetGothic', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', 'Meiryo', 'Microsoft YaHei UI',
+          'Segoe UI', sans-serif;
         user-select: none;
       }
       /* 宠物画布必须与窗口内容区重合：主进程按 winOffset 算命中区，假定 #root 原点就是窗口内容原点。
@@ -76,7 +78,7 @@
          宽度必须写 width:max-content：气泡是 left:50% 的绝对定位盒，可用宽度只有包含块一半，
          shrink-to-fit 会先被这道墙卡死（max-width 调多大都不生效）；写 max-content 后按内容取宽，
          再由 max-width 收口，上限同时不超过宠物宽度（桌面窗口只比宠物大一圈，超了会被裁）。
-         字体经 renderer 注入上首软糖体 @font-face */
+         フォントは renderer が内蔵日本語フォント（DshPetGothic）の @font-face を注入 */
       .pet-bubble {
         position: absolute;
         left: 50%;
@@ -96,15 +98,15 @@
            继承不到宠物根容器，气泡也统一从这里取；回退参数是变量未注入时的默认字体栈 */
         font-family: var(
           --dsh-pet-font-family,
-          'ShangshouSoftCandy',
-          'Yuanti SC',
-          'YouYuan',
-          '幼圆',
-          'Comic Sans MS',
-          'PingFang SC',
-          'Microsoft YaHei',
+          'DshPetGothic',
+          'Noto Sans JP',
+          'Hiragino Sans',
+          'Yu Gothic UI',
+          'Yu Gothic',
+          'Meiryo',
           sans-serif
         );
+        font-weight: 500;
         /* 字号：正文取 --dsh-pet-font-bubble（sprite.js 按本宠物尺寸算好注入）；--f0 是收起态的字号，
            --f 是当前生效值（展开态在 .is-expanded 里按 --f0 折算 60%），气泡内其余层级都从 --f 派生 */
         --f0: var(--dsh-pet-font-bubble, calc(var(--pet-size, 462px) * 0.0455));

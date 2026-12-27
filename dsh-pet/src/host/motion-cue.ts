@@ -59,9 +59,15 @@ function resolvePet(
   requested: string,
 ): { ok: true; petId: string; conf: Record<string, unknown> } | { ok: false; reason: MotionFailure; message: string } {
   const petId = String(requested ?? '').trim();
-  if (!petId) return { ok: false, reason: 'pet-required', message: 'pet 必填：要指定操作哪只桌宠' };
+  if (!petId)
+    return {
+      ok: false,
+      reason: 'pet-required',
+      message: 'pet は必須です。操作するデスクトップペットを指定してください',
+    };
   const found = findPetInstance(cfg, petId);
-  if (!found) return { ok: false, reason: 'unknown-pet', message: '没有这只桌宠：' + petId };
+  if (!found)
+    return { ok: false, reason: 'unknown-pet', message: '指定されたデスクトップペットが見つかりません：' + petId };
   return { ok: true, petId, conf: found.conf };
 }
 
@@ -72,7 +78,7 @@ function resolveMoveAnimation(
   random: () => number,
 ): { ok: true; name: string } | { ok: false; message: string } {
   if (typeof requested !== 'string' || requested === '') {
-    return { ok: false, message: 'anim 必须是非空的移动动作名或 random' };
+    return { ok: false, message: 'anim には空でない移動アニメーション名、または random を指定してください' };
   }
   const animations = conf.animations;
   const moves = animations && typeof animations === 'object' ? (animations as { moves?: unknown }).moves : undefined;
@@ -85,9 +91,9 @@ function resolveMoveAnimation(
   if (requested !== 'random') {
     return names.includes(requested)
       ? { ok: true, name: requested }
-      : { ok: false, message: 'anim 不在当前宠物的移动动画池中：' + requested };
+      : { ok: false, message: 'anim がこのペットの移動アニメーション一覧にありません：' + requested };
   }
-  if (names.length === 0) return { ok: false, message: '当前宠物没有可用的移动动画' };
+  if (names.length === 0) return { ok: false, message: 'このペットには利用できる移動アニメーションがありません' };
   const roll = random();
   const index = Number.isFinite(roll) ? Math.min(names.length - 1, Math.max(0, Math.floor(roll * names.length))) : 0;
   return { ok: true, name: names[index] ?? names[0] };
@@ -122,23 +128,27 @@ export function decidePosition(args: {
   random?: () => number;
 }): PositionDecision {
   const x = finite(args.x);
-  if (x === null) return { ok: false, reason: 'bad-request', message: 'x 必须是有限数字' };
+  if (x === null) return { ok: false, reason: 'bad-request', message: 'x は有限な数値で指定してください' };
   const y = finite(args.y);
-  if (y === null) return { ok: false, reason: 'bad-request', message: 'y 必须是有限数字' };
+  if (y === null) return { ok: false, reason: 'bad-request', message: 'y は有限な数値で指定してください' };
 
   const mode = positionMode(args.mode);
   if (mode === null) {
-    return { ok: false, reason: 'bad-request', message: 'mode 必须是 instant / spring / line' };
+    return { ok: false, reason: 'bad-request', message: 'mode は instant / spring / line のいずれかにしてください' };
   }
   const hasAnim = args.anim !== undefined;
   if (hasAnim && mode !== 'line') {
-    return { ok: false, reason: 'bad-request', message: 'anim 只支持 mode=line' };
+    return { ok: false, reason: 'bad-request', message: 'anim は mode=line のときだけ指定できます' };
   }
   let duration: number | null = null;
   if (mode === 'line' && !hasAnim) {
     const d = finite(args.duration);
     if (d === null || d < 0) {
-      return { ok: false, reason: 'bad-request', message: 'line 模式的 duration 必须是非负有限数字（毫秒）' };
+      return {
+        ok: false,
+        reason: 'bad-request',
+        message: 'line モードの duration は 0 以上の有限な数値（ミリ秒）で指定してください',
+      };
     }
     duration = d;
   }
@@ -200,10 +210,10 @@ export function decideThrow(args: {
   power: unknown;
 }): ThrowDecision {
   const angle = finite(args.angle);
-  if (angle === null) return { ok: false, reason: 'bad-request', message: 'angle 必须是有限数字' };
+  if (angle === null) return { ok: false, reason: 'bad-request', message: 'angle は有限な数値で指定してください' };
   const power = finite(args.power);
   if (power === null || power <= 0) {
-    return { ok: false, reason: 'bad-request', message: 'power 必须是大于 0 的有限数字' };
+    return { ok: false, reason: 'bad-request', message: 'power は 0 より大きい有限な数値で指定してください' };
   }
 
   const pet = resolvePet(args.cfg, args.requested);

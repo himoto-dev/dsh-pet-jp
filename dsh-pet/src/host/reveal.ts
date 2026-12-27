@@ -108,7 +108,7 @@ export function spawnOpener(spec: { command: string; args: string[] }, logger?: 
       return;
     }
     child.once('error', (err) => {
-      logger?.warn?.(`[dsh-pet] 唤起桌面窗口失败（${spec.command}）：${err.message}`);
+      logger?.warn?.(`[dsh-pet] デスクトップウィンドウの呼び出しに失敗しました（${spec.command}）：${err.message}`);
       resolve({ revealed: false, reason: 'spawn-failed', message: err.message });
     });
     child.once('spawn', () => {
@@ -129,6 +129,6 @@ export function spawnOpener(spec: { command: string; args: string[] }, logger?: 
 export async function revealDesktopWindow(scheme: string | undefined, logger?: RevealLogger): Promise<RevealOutcome> {
   if (!isDesktopHost()) return { revealed: false, reason: 'not-desktop' };
   const outcome = await spawnOpener(revealCommand(process.platform, scheme || 'dsh'), logger);
-  if (outcome.revealed) logger?.info?.(`[dsh-pet] 唤起桌面窗口：ok（${outcome.command}）`);
+  if (outcome.revealed) logger?.info?.(`[dsh-pet] デスクトップウィンドウを呼び出しました：OK（${outcome.command}）`);
   return outcome;
 }

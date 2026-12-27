@@ -27,22 +27,22 @@ export type MenuItemId = (typeof MENU_ORDER)[number];
 /** 菜单文案的唯一来源：设置页列表与两端菜单都从这里取，改文案只改这一处。
  *  sleep 一项在菜单里随状态显示「睡觉」或「起来」，这里给两者合写的说明。 */
 export const MENU_LABELS: Readonly<Record<MenuItemId, string>> = {
-  'open-site': '打开软件 / 网站',
-  'show-balance': '查看余额',
-  'balance-list': '查询列表',
-  'show-environment': '查询天气',
-  todo: '待办事项',
-  note: '笔记',
-  whisper: '碎碎念',
-  chat: '对话',
-  meme: '配图',
-  sleep: '睡觉 / 起来',
-  anim: '动作',
-  display: '显示位置',
-  'pick-position': '指定位置',
-  reload: '重载配置',
-  home: '回到初始位置',
-  more: '更多',
+  'open-site': 'アプリ / サイトを開く',
+  'show-balance': '残高を見る',
+  'balance-list': '残高照会リスト',
+  'show-environment': '天気を調べる',
+  todo: 'ToDo',
+  note: 'ノート',
+  whisper: 'ひとりごと',
+  chat: 'チャット',
+  meme: 'ミーム画像',
+  sleep: '寝る / 起きる',
+  anim: 'アクション',
+  display: '表示位置',
+  'pick-position': '位置を指定',
+  reload: '設定を再読み込み',
+  home: '初期位置に戻る',
+  more: 'その他',
 };
 
 /** 只有桌面端才有的项：网页端不显示，但可以在设置页里决定它们在桌面端的位置。 */

@@ -1,72 +1,77 @@
 /**
- * dsh-cordis-probe 的浏览器半侧 —— 模拟「第三方客户端插件」消费 Cordis 服务。
+ * dsh-cordis-probe のブラウザー側 —— 「第三者のクライアントプラグイン」として Cordis サービスを利用する模擬。
  *
- * ## 它解决什么
+ * ## 何を解決するか
  *
- * dsh-pet 给页面内第三方插件开了一个只读服务 `petApi7340`（`ctx.get('petApi7340').pose(id)`），
- * 但它是 Cordis 服务、不是 HTTP 接口：跑在 DSH web 那一页的模块作用域里，另开标签页、
- * 另起进程、用 curl 都碰不到它。这个插件就是那个「第三方」：以普通客户端插件的身份
- * 装进同一个页面，用 `ctx.get()` 现场探测服务，把读到的东西画在屏幕上。
+ * dsh-pet はページ内の第三者プラグイン向けに読み取り専用サービス `petApi7340`（`ctx.get('petApi7340').pose(id)`）を
+ * 提供していますが、これは Cordis サービスであり HTTP インターフェースではありません：DSH web のそのページの
+ * モジュールスコープ内で動くため、別タブを開いても、別プロセスを立てても、curl でも触れません。このプラグインが
+ * その「第三者」です：普通のクライアントプラグインとして同じページに組み込まれ、`ctx.get()` でサービスの
+ * 有無をその場で調べ、読み取った内容を画面に描画します。
  *
- * 所以它是 tools/api-tester.html 的**另一半**：
- *   · api-tester.html  → 测 HTTP 接口（`/state`、`/anim`、`/pose` …），跨进程，走网络；
- *   · 本插件            → 测 Cordis 服务（`petApi7340` 以及以后每一个页面内服务），同页，零请求。
+ * つまり tools/api-tester.html の **もう半分** です：
+ *   · api-tester.html  → HTTP インターフェース（`/state`、`/anim`、`/pose` …）のテスト。プロセスをまたぎ、ネットワークを通る；
+ *   · このプラグイン     → Cordis サービス（`petApi7340` と、今後増えるページ内サービスすべて）のテスト。同じページ、リクエストなし。
  *
- * ## 为什么不是「独立页面」
+ * ## なぜ「独立したページ」ではないのか
  *
- * 客户端插件注册不了浏览器路由：DSH 客户端只提供插槽（`shell.overlay`、
- * `settings.section` 之类），DSH web 本身是单页、没有前端路由。而服务是**页面实例**
- * 绑定的，换个 URL 就是换一个 window、换一个 Cordis 容器，`ctx.get('petApi7340')` 必然是
- * 空。所以面板**直接常驻**在页面右下角：不挂路由、不用 hash 触发，装上刷新即可见。
+ * クライアントプラグインはブラウザーのルートを登録できません：DSH クライアントが提供するのはスロット
+ * （`shell.overlay`、`settings.section` など）だけで、DSH web 自体が単一ページでフロントエンドルートを持ちません。
+ * さらにサービスは**ページインスタンス**に紐づくため、URL を変えることは window と Cordis コンテナを変えることに
+ * なり、`ctx.get('petApi7340')` は必ず空になります。だからパネルは**そのまま常駐**します：ページ右下に置き、
+ * ルートに紐づけず、hash のトリガーも使わず、組み込んで更新すればすぐ見えます。
  *
- * ## 为什么「dsh-pet 以后新增的服务」也自动测得了
+ * ## なぜ「dsh-pet が今後追加するサービス」も自動でテストできるのか
  *
- * 不写死服务名。`ctx.reflect.props` 里每个服务都能顺 `Impl.fiber.name` 反查提供者，
- * 只保留 dsh-pet（`name: 'pet'`）provide 的那些 —— 所以 dsh-pet 以后再加只读服务，
- * 面板刷新一下就自动出现，本插件不用改。成员的调用参数用逗号分隔、逐段 `JSON.parse`，
- * `petApi7340.pose("main")` 这种带参方法也能直接调。
+ * サービス名を固定しません。`ctx.reflect.props` の各サービスは `Impl.fiber.name` から提供元を逆引きでき、
+ * dsh-pet（`name: 'pet'`）が provide したものだけを残します —— そのため dsh-pet が今後読み取り専用サービスを
+ * 増やしても、パネルを更新すれば自動で現れ、このプラグインは変えなくて済みます。メンバーの呼び出し引数は
+ * カンマ区切りで、区間ごとに `JSON.parse` するので、`petApi7340.pose("main")` のような引数付きメソッドも直接呼べます。
  *
- * 顺带把 DSH 平台那几十个服务（locale / connection / jobs …）挡在外面：它们是平台的，
- * 不是 dsh-pet 的，混在一起只会让面板没法看。
+ * ついでに DSH プラットフォームの数十個のサービス（locale / connection / jobs …）は締め出します：それらは
+ * プラットフォームのもので dsh-pet のものではなく、混ざるとパネルが読めなくなります。
  *
- * 拿不到 `reflect`（DSH 改实现）时降级为手写清单，面板照常可用，只是列表变成一行。
+ * `reflect` が取れない（DSH の実装が変わった）ときは手書きの一覧に降格し、パネルはそのまま使えます。
+ * 一覧が 1 行になるだけです。
  *
- * ## 契约
+ * ## 契約
  *
- * 必须是**经典脚本**（无顶层 import/export），整份包一层 IIFE：DSH 把 `lib/client.js`
- * 当经典脚本加载，bundle 重建 / combo 重试时同一文件会在同一页面再执行一次，顶层
- * `const` 会直接 SyntaxError。重复执行时下面按 `ROOT_ID` 摘掉旧面板再建新的。
+ * **クラシックスクリプト**（トップレベルの import/export なし）である必要があり、全体を IIFE で包みます：
+ * DSH は `lib/client.js` をクラシックスクリプトとして読み込み、バンドルの再構築 / combo の再試行時に
+ * 同じファイルが同じページで再度実行されるため、トップレベルの `const` はそのまま SyntaxError になります。
+ * 再実行時は下の `ROOT_ID` で古いパネルを取り除いてから作り直します。
  */
 
 ;(() => {
   'use strict';
 
-  /** 插件 id：与 package.json 的 name 一致，DSH 模块系统按它去重。 */
+  /** プラグイン id：package.json の name と一致し、DSH のモジュールシステムはこれで重複を除く。 */
   const PLUGIN_ID = 'dsh-cordis-probe';
 
-  /** 面板根节点 id，用于重复执行时摘掉旧面板。 */
+  /** パネルのルートノード id。再実行時に古いパネルを取り除くために使う。 */
   const ROOT_ID = 'cordis-probe-root';
 
-  /** 样式表去重标记（与 dsh-pet 同一套 `data-plugin-css` 约定）。 */
+  /** スタイルシートの重複除去マーク（dsh-pet と同じ `data-plugin-css` の約束）。 */
   const STYLE_TAG = 'dsh-cordis-probe/probe.css';
 
-  /** 探测不到服务归属时的兜底服务名（保持面板永远可用）。 */
+  /** サービスの所属が判別できないときのフォールバック名（パネルは常に使えるようにする）。 */
   const FALLBACK_SERVICES = ['petApi7340'];
 
   /**
-   * dsh-pet 客户端插件注册时用的 `name`（见 dsh-pet/src/client/app.ts 的 `const name = 'pet'`）。
+   * dsh-pet クライアントプラグインの登録時に使う `name`（dsh-pet/src/client/app.ts の `const name = 'pet'` を参照）。
    *
-   * 用来把「本插件提供的服务」从 DSH 平台那几十个服务里挑出来：`Fiber.name` 会从最近的
-   * 有名祖先继承，所以 dsh-pet 里 `ctx.provide()` 出来的服务，其 fiber.name 就是它。
+   * 「このプラグインが提供するサービス」を DSH プラットフォームの数十個のサービスから選り分けるのに使います：
+   * `Fiber.name` は最も近い名前付きの祖先から継承されるので、dsh-pet で `ctx.provide()` したサービスの
+   * fiber.name はこれになります。
    */
   const OWNER_NAMES = ['pet', 'dsh-pet'];
 
   /**
-   * 面板样式。
+   * パネルのスタイル。
    *
-   * 固定右下角、浅底深字，`prefers-color-scheme: dark` 时翻成深底 —— DSH 主题切了
-   * 这块也不会糊成一片。`z-index` 取 32 位上限的 1/10，压在宠物 overlay（1000）之上，
-   * 但不至于把 DSH 自己的模态框挤下去。
+   * 右下に固定、明るい背景に濃い文字で、`prefers-color-scheme: dark` のときは暗い背景に反転 ——
+   * DSH のテーマが変わってもここが潰れません。`z-index` は 32 ビット上限の 1/10 で、ペットの
+   * overlay（1000）より上に置きつつ、DSH 自身のモーダルを圧迫しない程度にしています。
    */
   const CSS = [
     '.cp-root{position:fixed;right:16px;bottom:16px;width:440px;max-height:72vh;overflow:auto;',
@@ -106,7 +111,7 @@
     '}',
   ].join('');
 
-  /** 注入样式表（只注入一次）。 */
+  /** スタイルシートを注入します（1 回だけ）。 */
   function injectCss() {
     const doc = document;
     if (doc.querySelector('style[data-plugin-css="' + STYLE_TAG + '"]') !== null) return;
@@ -117,7 +122,7 @@
     doc.head.appendChild(tag);
   }
 
-  /** 建一个元素，可选 className 与文本。 */
+  /** 要素を作ります。className とテキストは省略可能。 */
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className !== undefined) node.className = className;
@@ -125,21 +130,21 @@
     return node;
   }
 
-  /** 异常 → 单行文案。 */
+  /** 例外 → 1 行の文言。 */
   function describe(error) {
     return error instanceof Error ? error.message : String(error);
   }
 
   /**
-   * 判断一个服务是不是 dsh-pet 提供的。
+   * そのサービスが dsh-pet 提供のものかを判定します。
    *
-   * 服务名是裸词（`petApi7340`），没有命名空间，所以只能顺着 `Impl.fiber.name` 反查提供者。
-   * `_getImpl` 是 cordis 的内部方法（reflect.js:766），拿不到 fiber 名时退化为固定清单
-   * ——宁可少列，也不把 DSH 平台的服务混进来。
+   * サービス名は裸の単語（`petApi7340`）で名前空間がないので、`Impl.fiber.name` から提供元を逆引きします。
+   * `_getImpl` は cordis の内部メソッド（reflect.js:766）で、fiber 名が取れないときは固定の一覧へ降格 ——
+   * 少なく表示するほうが、DSH プラットフォームのサービスを混ぜるよりましです。
    *
    * @param reflect - `ctx.reflect`。
-   * @param serviceName - 待判断的服务名。
-   * @returns 是否属于 dsh-pet。
+   * @param serviceName - 判定するサービス名。
+   * @returns dsh-pet のものか否か。
    */
   function isOurs(reflect, serviceName) {
     try {
@@ -147,19 +152,19 @@
       const owner = impl && impl.fiber ? impl.fiber.name : undefined;
       if (owner !== undefined) return OWNER_NAMES.indexOf(owner) >= 0;
     } catch (error) {
-      // 拿不到归属就靠清单
+      // 所属が取れないときは一覧に任せる
     }
     return FALLBACK_SERVICES.indexOf(serviceName) >= 0;
   }
 
   /**
-   * 把服务枚举成 `{ name, value }`。
+   * サービスを `{ name, value }` に列挙します。
    *
-   * `ctx.reflect.props` 是这一页全部已声明的上下文属性（service + accessor），先按
-   * `type === 'service'` 筛，再按**提供者**筛 —— 面板只关心 dsh-pet 自己的服务。
+   * `ctx.reflect.props` はこのページで宣言済みのコンテキスト属性（service + accessor）すべてです。
+   * まず `type === 'service'` で絞り、次に**提供元**で絞ります —— パネルは dsh-pet 自身のサービスだけを見ます。
    *
-   * @param ctx - DSH 注入的 Cordis ctx。
-   * @returns 服务清单。
+   * @param ctx - DSH が注入した Cordis ctx。
+   * @returns サービスの一覧。
    */
   function listServices(ctx) {
     let reflect;
@@ -185,10 +190,11 @@
   }
 
   /**
-   * 读一个服务。
+   * サービスを 1 つ読みます。
    *
-   * `strict = false`：即使提供者的 fiber 正在卸载也要拿到值 —— 探针要的是「这里到底
-   * 有没有这个东西」，而不是「此刻能否安全依赖它」。取不到返回 `undefined`（不抛）。
+   * `strict = false`：提供元の fiber がアンロード中でも値を取得します —— プローブが知りたいのは
+   * 「ここに本当にこれがあるか」であり、「今この瞬間に安全に依存できるか」ではありません。取れなければ
+   * `undefined` を返します（例外は投げません）。
    */
   function readService(ctx, serviceName) {
     try {
@@ -198,7 +204,7 @@
     }
   }
 
-  /** 值 → 面板上的一行类型描述。 */
+  /** 値 → パネルに表示する 1 行の型説明。 */
   function typeOf(value) {
     if (value === null) return 'null';
     if (value === undefined) return 'undefined';
@@ -206,7 +212,7 @@
     return typeof value;
   }
 
-  /** 取值的自有可枚举键（Proxy / 宿主对象取不到时返回空数组）。 */
+  /** 値の固有かつ列挙可能なキー（Proxy やホストのオブジェクトで取れないときは空配列）。 */
   function keysOf(value) {
     if (value === null || typeof value !== 'object') return [];
     try {
@@ -217,12 +223,13 @@
   }
 
   /**
-   * 解析调用参数：逗号分隔，逐段 `JSON.parse`。
+   * 呼び出し引数を解析します：カンマ区切りで、区間ごとに `JSON.parse`。
    *
-   * 解析失败的段**原样当字符串**（不报错）—— 省得为了传个 `main` 还要写引号。
+   * 解析に失敗した区間は**そのまま文字列として**扱います（エラーにしません）—— `main` を渡すために
+   * 引用符を書く手間を省くためです。
    *
-   * @param text - 输入框内容。
-   * @returns 参数数组；空输入返回空数组。
+   * @param text - 入力欄の内容。
+   * @returns 引数の配列。空の入力なら空配列。
    */
   function parseArgs(text) {
     const trimmed = text.trim();
@@ -237,7 +244,7 @@
     });
   }
 
-  /** 结果 → 可读文本（循环引用 / 不可序列化时不炸）。 */
+  /** 結果 → 読めるテキスト（循環参照やシリアライズ不能でも例外にしない）。 */
   function stringify(value) {
     if (value === undefined) return 'undefined';
     try {
@@ -254,15 +261,15 @@
       const inject = [];
 
       /**
-       * @param ctx - DSH 注入的 Cordis ctx。
-       * @returns disposer：摘掉面板与 hash 监听。
+       * @param ctx - DSH が注入した Cordis ctx。
+       * @returns disposer：パネルと hash の監視を取り除く。
        */
       function apply(ctx) {
         if (typeof document === 'undefined' || document.body === null) {
-          console.warn('[cordis-probe] 缺少 document，跳过（无面板）');
+          console.warn('[cordis-probe] document がありません。パネルなしでスキップします');
           return () => {};
         }
-        // 重复执行防护：bundle 重建 / combo 重试会再跑一遍本文件
+        // 再実行への備え：バンドルの再構築 / combo の再試行で本ファイルがもう一度動く
         const stale = document.getElementById(ROOT_ID);
         if (stale !== null) stale.remove();
 
@@ -271,42 +278,43 @@
         const root = el('div', 'cp-root');
         root.id = ROOT_ID;
 
-        // —— 头部 ——
+        // —— ヘッダー ——
         const head = el('div', 'cp-head');
-        head.appendChild(el('span', 'cp-title', 'Cordis 服务探针'));
-        const refreshBtn = el('button', 'cp-btn', '刷新');
+        head.appendChild(el('span', 'cp-title', 'Cordis サービスプローブ'));
+        const refreshBtn = el('button', 'cp-btn', '更新');
         const closeBtn = el('button', 'cp-btn', '×');
         head.appendChild(refreshBtn);
         head.appendChild(closeBtn);
         root.appendChild(head);
 
-        root.appendChild(el('div', 'cp-note', 'dsh-pet 提供的 Cordis 服务，同页直读，不发请求'));
+        root.appendChild(el('div', 'cp-note', 'dsh-pet が提供する Cordis サービスを、同じページから直接読み取ります（リクエストなし）'));
 
-        // —— 服务清单 ——
+        // —— サービスの一覧 ——
         const list = el('div', 'cp-list');
         root.appendChild(list);
 
-        // —— 输出区 ——
-        const out = el('div', 'cp-out', '待探测。');
+        // —— 出力領域 ——
+        const out = el('div', 'cp-out', '未プローブ。');
         root.appendChild(out);
 
-        /** 往输出区写一段结果（`isError` 时染红）。 */
+        /** 出力領域に結果を書き込みます（`isError` のときは赤くする）。 */
         const write = (text, isError) => {
           out.className = isError === true ? 'cp-out cp-err' : 'cp-out';
           out.textContent = text;
         };
 
         /**
-         * 当前正在「跟随」的方法的停止函数（`null` = 没在跟随）。
+         * 現在「追従」中のメソッドの停止関数（`null` = 追従していない）。
          *
-         * 跟随 = 每帧调一次。调用按钮只读一次，看不出 `progress` 这类会变的量；跟随才能看到
-         * 数值在动。同一时间只保留一个跟随，再点同一个按钮即停。
+         * 追従 = 毎フレーム 1 回呼び出す。呼び出しボタンは 1 回読むだけなので、`progress` のように
+         * 値が変わるものを観察できません。追従すれば数値が動くのを見られます。同時に 1 つだけ追従を
+         * 保持し、同じボタンをもう一度押すと止まります。
          */
         let stopFollow = null;
 
-        /** 重建服务清单（保留折叠状态靠重扫，不做额外状态机）。 */
+        /** サービスの一覧を作り直します（折りたたみは再スキャンで保つ。余計な状態管理はしない）。 */
         const render = () => {
-          // 重建会把旧按钮一起丢掉，跟随循环必须先停，否则它会继续往输出区写
+          // 作り直すと古いボタンも消えるので、追従ループは先に止める（止めないと出力領域に書き続ける）
           if (stopFollow !== null) {
             stopFollow();
             stopFollow = null;
@@ -314,7 +322,7 @@
           list.textContent = '';
           const services = listServices(ctx);
           if (services.length === 0) {
-            list.appendChild(el('div', 'cp-type', '没有扫描到 dsh-pet 提供的服务（插件可能没启用）'));
+            list.appendChild(el('div', 'cp-type', 'dsh-pet が提供するサービスが見つかりません（プラグインが有効になっていない可能性があります）'));
           }
           for (const service of services) {
             const on = service.value !== undefined;
@@ -334,23 +342,23 @@
             if (on) {
               const keys = keysOf(service.value);
               if (keys.length === 0) {
-                members.appendChild(el('div', 'cp-type', '（没有可枚举成员）'));
+                members.appendChild(el('div', 'cp-type', '（列挙可能なメンバーなし）'));
               }
               for (const key of keys) {
                 let member;
                 try {
                   member = service.value[key];
                 } catch (error) {
-                  members.appendChild(el('div', 'cp-member', key + ' — 读取失败'));
+                  members.appendChild(el('div', 'cp-member', key + ' — 読み取り失敗'));
                   continue;
                 }
                 const line = el('div', 'cp-member');
                 line.appendChild(el('span', 'cp-key', key));
                 line.appendChild(el('span', 'cp-type', typeOf(member)));
                 if (typeof member === 'function') {
-                  const callBtn = el('button', 'cp-btn', '调用');
+                  const callBtn = el('button', 'cp-btn', '呼び出し');
                   callBtn.addEventListener('click', (event) => {
-                    // 别让点击冒泡到 row，把展开又收起来
+                    // クリックが row に伝播して、展開がまた閉じないようにする
                     event.stopPropagation();
                     const args = parseArgs(argsInput.value);
                     try {
@@ -366,19 +374,19 @@
                         false,
                       );
                     } catch (error) {
-                      write(service.name + '.' + key + '() 抛错：' + describe(error), true);
+                      write(service.name + '.' + key + '() で例外：' + describe(error), true);
                     }
                   });
                   line.appendChild(callBtn);
 
-                  // 跟随：每帧调一次，专治 progress 这类"读一次看不出变化"的量
-                  const followBtn = el('button', 'cp-btn', '跟随');
+                  // 追従：毎フレーム 1 回呼び出す。progress のように「1 回読んだだけでは変化がわからない」量のため
+                  const followBtn = el('button', 'cp-btn', '追従');
                   followBtn.addEventListener('click', (event) => {
                     event.stopPropagation();
                     if (stopFollow !== null) {
                       stopFollow();
                       stopFollow = null;
-                      followBtn.textContent = '跟随';
+                      followBtn.textContent = '追従';
                       return;
                     }
                     const args = parseArgs(argsInput.value);
@@ -401,8 +409,8 @@
                         // 出错就自动停，别每帧刷同一条错误
                         window.cancelAnimationFrame(handle);
                         stopFollow = null;
-                        followBtn.textContent = '跟随';
-                        write(service.name + '.' + key + '() 抛错：' + describe(error), true);
+                        followBtn.textContent = '追従';
+                        write(service.name + '.' + key + '() で例外：' + describe(error), true);
                         return;
                       }
                       handle = window.requestAnimationFrame(tick);
@@ -410,7 +418,7 @@
                     handle = window.requestAnimationFrame(tick);
                     stopFollow = () => {
                       window.cancelAnimationFrame(handle);
-                      followBtn.textContent = '跟随';
+                      followBtn.textContent = '追従';
                     };
                   });
                   line.appendChild(followBtn);
@@ -419,13 +427,13 @@
               }
 
               const argsRow = el('div', 'cp-member');
-              argsRow.appendChild(el('span', 'cp-type', '参数'));
+              argsRow.appendChild(el('span', 'cp-type', '引数'));
               const argsInput = el('input', 'cp-in');
-              argsInput.placeholder = '逗号分隔，如 main 或 "left",0.5';
+              argsInput.placeholder = 'カンマ区切り。例：main または "left",0.5';
               argsRow.appendChild(argsInput);
               members.insertBefore(argsRow, members.firstChild);
             } else {
-              members.appendChild(el('div', 'cp-type', '这个页面没有提供该服务。'));
+              members.appendChild(el('div', 'cp-type', 'このページではこのサービスが提供されていません。'));
             }
 
             list.appendChild(members);
@@ -434,7 +442,7 @@
 
         refreshBtn.addEventListener('click', () => {
           render();
-          write('已重新扫描。');
+          write('再スキャンしました。');
         });
         closeBtn.addEventListener('click', () => {
           root.style.display = 'none';
@@ -443,15 +451,16 @@
         document.body.appendChild(root);
         render();
 
-        // 服务是别的插件在**它自己的 apply 里** provide 的，加载顺序不保证：探针先 apply
-        // 时 petApi7340 还不存在，那一刻扫出来必然是「未提供」。所以服务一上线就重扫。
+        // サービスは他のプラグインが**自分の apply の中で** provide するもので、読み込み順は保証されません。
+        // プローブが先に apply されると petApi7340 はまだ存在せず、その時点では必ず「未提供」になります。
+        // そのため、サービスがオンラインになったら再スキャンします。
         let off;
         try {
           off = ctx.on('internal/service', () => render());
         } catch (error) {
           off = undefined;
         }
-        // 兜底：事件名若变了（或 events 不可用），前几秒补扫几次
+        // 保険：イベント名が変わった（または events が使えない）ときに備え、最初の数秒で数回再スキャンする
         const timers = [500, 1500, 3000].map((ms) => window.setTimeout(render, ms));
 
         return () => {

@@ -41,14 +41,14 @@ describe('postAvatar', () => {
 
   test('业务失败但没带文案 → 兜一个通用失败', async () => {
     const { impl } = fakeFetch({ ok: false });
-    assert.deepEqual(await postAvatar('cat', 'AAA=', impl), { ok: false, message: '上传失败' });
+    assert.deepEqual(await postAvatar('cat', 'AAA=', impl), { ok: false, message: 'アップロードに失敗しました' });
   });
 
   test('HTTP 非 2xx → 带状态码的失败文案', async () => {
     const { impl } = fakeFetch({}, 413);
     const result = await postAvatar('cat', 'AAA=', impl);
     assert.equal(result.ok, false);
-    assert.match(result.ok ? '' : result.message, /413/);
+    assert.equal(result.ok ? '' : result.message, 'アップロードに失敗しました（HTTP 413）');
   });
 
   test('响应不是 JSON → 按失败处理，不抛', async () => {

@@ -32,15 +32,16 @@ export const opencodeGo: BalanceProvider = {
   timeoutMs: QUERY_BUDGET_MS,
   async fetch({ key, provider }) {
     const res = await fetchWithRetry('https://opencode.ai/zen/go/v1/usage', key);
-    if (!res.ok) throw new Error('opencode usage HTTP ' + res.status);
+    if (!res.ok) throw new Error('OpenCode の usage API が HTTP ' + res.status + ' を返しました');
     const body: unknown = await res.json();
     const usage = (body as { usage?: unknown })?.usage;
-    if (!usage || typeof usage !== 'object') throw new Error('dsh-pet: opencode usage 响应缺少 usage');
+    if (!usage || typeof usage !== 'object')
+      throw new Error('dsh-pet: OpenCode の usage レスポンスに usage がありません');
     const u = usage as Record<string, { percent?: unknown; resetsAt?: unknown }>;
     const rolling = u.rolling,
       weekly = u.weekly,
       monthly = u.monthly;
-    if (!rolling || !weekly || !monthly) throw new Error('dsh-pet: opencode usage 响应缺少窗口');
+    if (!rolling || !weekly || !monthly) throw new Error('dsh-pet: OpenCode の usage レスポンスに利用枠がありません');
     return {
       ok: true,
       provider,

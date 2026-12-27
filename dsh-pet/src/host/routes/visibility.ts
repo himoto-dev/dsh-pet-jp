@@ -22,12 +22,12 @@ export async function handleVisibilityRoutes(deps: PetRouteDeps, input: RouteInp
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return invalidJson();
     const visible = (parsed as { visible?: unknown }).visible;
-    if (typeof visible !== 'boolean') return failResult('bad-request', 'visible 必须是布尔');
+    if (typeof visible !== 'boolean') return failResult('bad-request', 'visible は真偽値で指定してください');
     const before = deps.pageVisibility.read().visible;
     deps.pageVisibility.set(visible);
     // 心跳约每 20s 一次：只有翻转才进 info，没变化只进 debug（默认不落盘），否则一天就是几千行噪音。
-    if (before === visible) deps.log.debug('[dsh-pet] 页面可见性心跳：' + (visible ? '可见' : '不可见'));
-    else deps.log.info('[dsh-pet] 页面可见性 → ' + (visible ? '可见' : '不可见') + '（网页端上报）');
+    if (before === visible) deps.log.debug('[dsh-pet] ページ表示状態の通知：' + (visible ? '表示中' : '非表示'));
+    else deps.log.info('[dsh-pet] ページ表示状態 → ' + (visible ? '表示中' : '非表示') + '（Web 側からの通知）');
     return okResult({ ok: true, visible });
   }
   return undefined;

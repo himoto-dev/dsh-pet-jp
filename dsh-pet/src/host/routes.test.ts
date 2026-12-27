@@ -381,7 +381,7 @@ describe('/broadcast —— 第三方投喂（POST 写入端点，issue #76）',
   test('请求体不是合法 JSON → 400（与 /config 的解析失败同一处理）', async () => {
     const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', '{ 不是 json');
     assert.equal(r.status, 400);
-    assert.match(r.body, /invalid JSON body/);
+    assert.match(r.body, /JSON の本文が不正です/);
   });
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装投喂成功）', async () => {
@@ -442,7 +442,7 @@ describe('/anim —— 点播动画（POST 写入端点）', () => {
   test('请求体不是合法 JSON → 400', async () => {
     const r = await call('/dsh-pet-7340/anim?pet=main', 'POST', '{ 不是 json');
     assert.equal(r.status, 400);
-    assert.match(r.body, /invalid JSON body/);
+    assert.match(r.body, /JSON の本文が不正です/);
   });
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装已点播）', async () => {
@@ -468,7 +468,7 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
     for (const path of ['position', 'throw']) {
       const r = await call(`/dsh-pet-7340/${path}?pet=main`, 'POST', '{ 不是 json');
       assert.equal(r.status, 400, path);
-      assert.match(r.body, /invalid JSON body/);
+      assert.match(r.body, /JSON の本文が不正です/);
     }
   });
 
@@ -1050,7 +1050,7 @@ describe('/notes —— 笔记清单的完整往返', () => {
       note: { id: string; title: string; body: string; category: string | null; todoId: string | null };
     };
     assert.equal(created.ok, true);
-    assert.equal(created.note.title, '未命名笔记');
+    assert.equal(created.note.title, '無題のノート');
     assert.equal(created.note.body, '## 部署\n\n- build-images');
     assert.equal(created.note.category, '部署');
     assert.equal(created.note.todoId, todoId);

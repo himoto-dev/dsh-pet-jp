@@ -40,8 +40,8 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   // 包内默认配置缺失时宿主半侧每个请求都会失败，先给可操作的诊断。
   if (!existsSync(paths.defaultFile)) {
     logger.error(
-      `包内默认配置缺失：${paths.defaultFile}。若你是在直接跑源码（包根被解析成了 src/），` +
-        '请改用构建产物：npm run bundle 后 node lib/standalone.js（或 npm run standalone）。',
+      `パッケージ内の既定設定が見つかりません：${paths.defaultFile}。ソースを直接実行している場合（パッケージルートが src/ として解決される場合）は、` +
+        'ビルド成果物を使用してください：npm run bundle を実行したあと node lib/standalone.js、または npm run standalone を実行します。',
     );
     process.exitCode = 1;
     return;
@@ -99,7 +99,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   const shutdown = async (reason: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
-    logger.info(`收尾（${reason}）…`);
+    logger.info(`終了処理中（${reason}）…`);
     // 先释放插件注册的 effect（停 Helper、清周期定时器），再关服务。
     try {
       await context.dispose();
@@ -107,13 +107,13 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
       await server.close();
       releaseRuntime();
     }
-    logger.info('已退出。');
+    logger.info('終了しました。');
   };
   const requestShutdown = (reason: string): void => {
     shutdown(reason)
       .then(() => process.exit(0))
       .catch((error: unknown) => {
-        logger.error(`收尾失败：${error instanceof Error ? error.message : String(error)}`);
+        logger.error(`終了処理に失敗しました：${error instanceof Error ? error.message : String(error)}`);
         process.exit(1);
       });
   };
@@ -130,45 +130,48 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   try {
     merged = readAllConfig(paths);
     pets = flattenPetList(merged);
-    if (!existsSync(paths.userFile)) configSource = `${paths.userFile}（不存在 → 用包内默认）`;
+    if (!existsSync(paths.userFile)) configSource = `${paths.userFile}（なし → パッケージ内の既定値を使用）`;
   } catch (error) {
     logger.warn(
-      `读配置失败（服务照常运行，相关端点会显式报错）：${error instanceof Error ? error.message : String(error)}`,
+      `設定の読み込みに失敗しました（サービスは引き続き動作しますが、関連するエンドポイントではエラーが返されます）：${error instanceof Error ? error.message : String(error)}`,
     );
   }
   /** 余额那一行：显式指定的服务商优先，否则说明跟随谁。 */
   const describeBalance = (configured: string, chat: string): string => {
-    if (configured) return `使用指定的服务商 ${serviceLabel(configured)}，设置页点「查询余额」取数`;
+    if (configured)
+      return `プロバイダー ${serviceLabel(configured)} を指定して使用します。設定ページの「残高を照会」から取得できます`;
     if (chat === 'custom') {
-      return '自定义服务商没有余额接口；要查余额就把服务商换成 DeepSeek 官方 / opencode Go / commandcode';
+      return 'カスタムプロバイダーには残高照会 API がありません。残高を確認するには、プロバイダーを DeepSeek 公式 / opencode Go / commandcode に切り替えてください';
     }
-    return `跟随服务商 ${serviceLabel(chat)}，设置页点「查询余额」取数`;
+    return `プロバイダー ${serviceLabel(chat)} に従います。設定ページの「残高を照会」から取得できます`;
   };
   const configuredBalance = typeof merged.main?.balanceProvider === 'string' ? merged.main.balanceProvider.trim() : '';
   const desktopVisible = pets.filter(isDesktopVisible);
   for (const line of [
     '',
-    '===== dsh-pet 独立模式（不需要 DSH）=====',
-    `  插件        dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
-    `  路由        http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
-    `  数据目录    ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（程序目录）' : '（默认 DSH 目录）'}`,
-    `  配置        ${configSource}`,
-    `  宠物        ${describePets(pets)}`,
+    '===== dsh-pet スタンドアロンモード（DSH 不要）=====',
+    `  プラグイン  dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
+    `  ルート      http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
+    `  データディレクトリ ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（プログラムディレクトリ）' : '（既定の DSH ディレクトリ）'}`,
+    `  設定        ${configSource}`,
+    `  ペット      ${describePets(pets)}`,
     desktopVisible.length === 0
-      ? '  桌面小窗    0 只：display 需要 desktop 或 both 才会出现透明小窗（服务仍在运行）'
-      : `  桌面小窗    ${desktopVisible.length} 只`,
+      ? '  デスクトップウィンドウ 0 匹：透明ウィンドウを表示するには display が desktop または both である必要があります（サービスは動作中です）'
+      : `  デスクトップウィンドウ ${desktopVisible.length} 匹`,
     ai.isReady()
-      ? '  AI          本机 API 已启用；自动碎碎念遵循设置页开关'
-      : '  AI          未配置或未启用，不发送模型请求；右键“打开 AI 设置”后在本机填写',
-    '  余额        ' + describeBalance(configuredBalance, ai.getSettings().service),
-    '  不可用      会话工作状态 / DSH 系统通知',
-    '  退出        Ctrl+C、POST /shutdown，或桌面托盘菜单的「退出」',
+      ? '  AI          ローカル API は有効です。自動ひとりごとは設定ページのスイッチに従います'
+      : '  AI          未設定または無効のため、モデルへのリクエストは送信しません。右クリックの「AI 設定を開く」からこのマシン上で設定してください',
+    '  残高        ' + describeBalance(configuredBalance, ai.getSettings().service),
+    '  利用不可    セッションの作業状態 / DSH のシステム通知',
+    '  終了方法    Ctrl+C、POST /shutdown、またはデスクトップのトレイメニューから「終了」',
     '',
   ]) {
     logger.info(line);
   }
   if (context.failures.length > 0) {
-    logger.warn(`初始化期间有 ${context.failures.length} 项失败（见上方日志）；路由仍可用，相关端点会显式报错`);
+    logger.warn(
+      `初期化中に ${context.failures.length} 件の失敗がありました（上のログを参照）。ルートは引き続き利用できますが、関連するエンドポイントでは明示的にエラーが返されます`,
+    );
   }
 }
 

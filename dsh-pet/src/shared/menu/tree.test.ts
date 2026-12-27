@@ -39,7 +39,7 @@ describe('balanceProvidersBranch —— 「查询列表」：按注册顺序列�
       ]),
       {
         id: 'balance-list',
-        label: '查询列表',
+        label: '残高照会リスト',
         children: [
           { label: 'Command Code', action: 'show-balance-provider', provider: 'commandcode' },
           { label: 'OpenCode Go', action: 'show-balance-provider', provider: 'opencode-go' },
@@ -61,7 +61,7 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
     ];
     assert.deepEqual(buildMoreBranch(items), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [
         { label: '今日积分', action: 'third-party', owner: '状态桥' },
         { label: '弹弓', action: 'third-party', owner: '小游戏' },
@@ -76,7 +76,7 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
     ];
     assert.deepEqual(buildMoreBranch(items), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [
         { label: '插件A', children: [{ label: '签到', action: 'third-party', owner: '插件A' }] },
         { label: '插件B', children: [{ label: '签到', action: 'third-party', owner: '插件B' }] },
@@ -93,7 +93,7 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
     ];
     assert.deepEqual(buildMoreBranch(items), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [
         {
           label: '插件A',
@@ -121,7 +121,7 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
     ];
     assert.deepEqual(buildMoreBranch(items), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [
         { label: '插件A', children: [{ label: '签到', action: 'third-party', owner: '插件A' }] },
         { label: '弹弓', action: 'third-party', owner: '小游戏' },
@@ -139,12 +139,12 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
     };
     assert.deepEqual(buildMoreBranch(readMenuItems(data, 'desktop')), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [{ label: '签到', action: 'third-party', owner: '插件B' }],
     });
     assert.deepEqual(buildMoreBranch(readMenuItems(data, 'web')), {
       id: 'more',
-      label: '更多',
+      label: 'その他',
       children: [{ label: '签到', action: 'third-party', owner: '插件A' }],
     });
   });

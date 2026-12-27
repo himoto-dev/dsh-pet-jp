@@ -46,6 +46,6 @@ describe('isPickPositionHotkey —— 裸按 G 才进入选点', () => {
   });
 
   test('菜单文案与按键同一份事实', () => {
-    assert.equal(PICK_POSITION_HOTKEY_HINT, 'G 键');
+    assert.equal(PICK_POSITION_HOTKEY_HINT, 'Gキー');
   });
 });

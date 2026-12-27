@@ -92,7 +92,10 @@ function createPositionPicker({ BrowserWindow, petWindows, helperDir, platform }
       win.showInactive();
     });
     win.loadFile(path.join(helperDir, 'position-picker.html')).catch((error) => {
-      console.error('[dsh-pet] 选点窗加载失败:', error && error.message ? error.message : error);
+      console.error(
+        '[dsh-pet] 位置指定ウィンドウの読み込みに失敗しました:',
+        error && error.message ? error.message : error,
+      );
       if (active !== null && active.win === win) finishActive(null);
     });
     return true;

@@ -8,7 +8,7 @@
 'use strict';
 
 // 菜单首项文案随宿主形态变：桌面应用唤起主窗口，独立模式打开本机 AI 设置页，web 宿主打开站点。
-const OPEN_LABEL = { desktop: '打开软件', standalone: '打开 AI 设置', web: '打开网站' };
+const OPEN_LABEL = { desktop: 'アプリを開く', standalone: 'AI 設定を開く', web: 'Web サイトを開く' };
 
 /** 睡觉拒绝台词的气泡时长（ms）：比默认 10s 略短，它只是「被打扰了」的一句回绝。 */
 const SLEEP_REFUSE_BUBBLE_MS = 8000;
@@ -22,7 +22,7 @@ Object.assign(PetSprite.prototype, {
     this.menuPending = true;
     void this.openContextMenu(e.clientX, e.clientY)
       .catch((err) => {
-        console.warn('[dsh-pet] 打开右键菜单异常', err);
+        console.warn('[dsh-pet] 右クリックメニューの表示中にエラーが発生しました', err);
       })
       .finally(() => {
         this.menuPending = false;
@@ -68,8 +68,8 @@ Object.assign(PetSprite.prototype, {
     // 排在「配图」之后、动作树之前（与浏览器端的菜单同一排法）。
     // 该条目没配 animations.sleep 就整项不出现——与配置注释「不写 = 没有睡觉功能」一致。
     if (Array.isArray(this.animations.sleep) && this.animations.sleep.length > 0) {
-      if (this.sleeping) tools.push({ label: '起来', action: 'wake', hint: S.SLEEP_HOTKEY_HINT });
-      else tools.push({ label: '睡觉', action: 'sleep', hint: S.SLEEP_HOTKEY_HINT });
+      if (this.sleeping) tools.push({ label: '起きる', action: 'wake', hint: S.SLEEP_HOTKEY_HINT });
+      else tools.push({ label: '寝る', action: 'sleep', hint: S.SLEEP_HOTKEY_HINT });
     }
     // 动作树之后是维护类：显示位置 → 重载配置 → 指定位置 → 回到初始位置。
     const tail = [
@@ -233,9 +233,9 @@ Object.assign(PetSprite.prototype, {
       anim: 'random',
     })
       .then((ok) => {
-        if (!ok) console.warn('[dsh-pet] 指定位置：位置指令未成功 pet=' + this.pet.id);
+        if (!ok) console.warn('[dsh-pet] 位置指定：位置コマンドが受理されませんでした pet=' + this.pet.id);
       })
-      .catch((error) => console.warn('[dsh-pet] 指定位置异常', error));
+      .catch((error) => console.warn('[dsh-pet] 位置指定でエラーが発生しました', error));
   },
 
   closeMenu() {
@@ -258,10 +258,13 @@ Object.assign(PetSprite.prototype, {
     const pick = provider ? '&provider=' + encodeURIComponent(provider) : '';
     S.postAction(BALANCE_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop' + pick)
       .then((ok) => {
-        if (!ok) console.warn('[dsh-pet] 菜单查看余额：刷新动作未成功' + (provider ? ' provider=' + provider : ''));
+        if (!ok)
+          console.warn(
+            '[dsh-pet] メニューから残高を確認：更新に失敗しました' + (provider ? ' provider=' + provider : ''),
+          );
       })
       .catch((e) => {
-        console.error('[dsh-pet] 菜单查看余额异常', e);
+        console.error('[dsh-pet] メニューから残高を確認中にエラーが発生しました', e);
       });
   },
 
@@ -271,10 +274,10 @@ Object.assign(PetSprite.prototype, {
   showEnvironmentFromMenu() {
     S.postAction(ENVIRONMENT_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop&fresh=1')
       .then((ok) => {
-        if (!ok) console.warn('[dsh-pet] 菜单查询天气：刷新动作未成功 pet=' + this.pet.id);
+        if (!ok) console.warn('[dsh-pet] メニューから天気を確認：更新に失敗しました pet=' + this.pet.id);
       })
       .catch((e) => {
-        console.error('[dsh-pet] 菜单查询天气异常', e);
+        console.error('[dsh-pet] メニューから天気を確認中にエラーが発生しました', e);
       });
   },
 
@@ -291,10 +294,14 @@ Object.assign(PetSprite.prototype, {
     S.postAction(WHISPER_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop' + pic)
       .then((ok) => {
         if (!ok)
-          console.warn('[dsh-pet] 菜单碎碎念：生成动作未成功 pet=' + this.pet.id + (image ? ' image=' + image : ''));
+          console.warn(
+            '[dsh-pet] メニューからひとりごと：生成に失敗しました pet=' +
+              this.pet.id +
+              (image ? ' image=' + image : ''),
+          );
       })
       .catch((e) => {
-        console.warn('[dsh-pet] 菜单碎碎念异常', e);
+        console.warn('[dsh-pet] メニューからひとりごとを生成中にエラーが発生しました', e);
       });
   },
 
@@ -321,10 +328,10 @@ Object.assign(PetSprite.prototype, {
   /** 截一帧（主进程取宠物所在屏）；形状与浏览器侧 EncodedImage 一致，拿不到就抛给调用方决定。 */
   async captureEncoded() {
     if (!window.petBridge || typeof window.petBridge.captureScreen !== 'function') {
-      throw new Error('当前环境不支持截屏');
+      throw new Error('この環境ではスクリーンショットを撮影できません');
     }
     const shot = await window.petBridge.captureScreen();
-    if (!shot) throw new Error('没有取到屏幕画面');
+    if (!shot) throw new Error('画面を取得できませんでした');
     return {
       base64: shot.data,
       mediaType: shot.mediaType,
@@ -342,7 +349,7 @@ Object.assign(PetSprite.prototype, {
     try {
       encoded = await this.captureEncoded();
     } catch (error) {
-      const reason = '截屏失败：' + (error && error.message ? error.message : error);
+      const reason = 'スクリーンショットに失敗しました：' + (error && error.message ? error.message : error);
       if (this.chatMount) {
         this.chatMount.flash(reason);
         return;
@@ -385,7 +392,7 @@ Object.assign(PetSprite.prototype, {
       onPlace: () => this.syncInputRegions(),
       onSent: () => {
         // 发送成功：回复已写进 S → 版本号变 → 挂着的长轮询立刻返回并弹气泡
-        console.info('[dsh-pet] 对话已发送 pet=' + this.pet.id);
+        console.info('[dsh-pet] 会話を送信しました pet=' + this.pet.id);
       },
       onClose: () => {
         this.chatMount = null;
@@ -526,7 +533,7 @@ Object.assign(PetSprite.prototype, {
   // 不重试，失败只记日志——重载本身就是把本进程换掉。
   reloadDesktop() {
     fetch(BASE + '/reload', { method: 'POST' }).catch((e) => {
-      console.warn('[dsh-pet] 重载配置请求失败（宿主不可达？）', e);
+      console.warn('[dsh-pet] 設定の再読み込みリクエストに失敗しました（ホストに接続できませんか？）', e);
     });
   },
 
@@ -540,7 +547,7 @@ Object.assign(PetSprite.prototype, {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: this.pet.id, display }),
     }).catch((e) => {
-      console.warn('[dsh-pet] 显示位置请求失败（宿主不可达？）', e);
+      console.warn('[dsh-pet] 表示位置の変更リクエストに失敗しました（ホストに接続できませんか？）', e);
     });
   },
 
